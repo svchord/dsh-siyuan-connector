@@ -1,0 +1,284 @@
+/**
+ * Settings card stylesheet, injected once per client lifetime. Every rule is scoped under `.syd-root` and colors,
+ * radii, and surfaces ride DSH design tokens so the card follows light and dark themes.
+ */
+export const STYLES = `
+.syd-root {
+  --syd-border: var(--dsw-alias-border-l2);
+  --syd-border-strong: var(--dsw-alias-border-l3);
+  --syd-surface: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-2));
+  --syd-field: var(--dsw-alias-bg-layer-1);
+  --syd-text: var(--dsw-alias-label-primary);
+  --syd-muted: var(--dsw-alias-label-secondary);
+  --syd-faint: var(--dsw-alias-label-tertiary);
+  --syd-accent: var(--dsw-alias-state-business-primary);
+  --syd-success: var(--dsw-alias-state-success-primary);
+  --syd-danger: var(--dsw-alias-state-error-primary);
+  --syd-warn: var(--dsw-alias-state-warn-primary);
+  color: var(--syd-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.syd-root *, .syd-root *::before, .syd-root *::after { box-sizing: border-box; }
+
+.syd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 640px;
+  padding: 22px 24px;
+  border: 1px solid var(--syd-border);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--syd-surface);
+}
+
+.syd-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.syd-mark {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  color: var(--syd-accent);
+  background: color-mix(in srgb, var(--syd-accent) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--syd-accent) 20%, transparent);
+}
+
+.syd-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.syd-header .syd-heading { padding-top: 1px; }
+
+.syd-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.syd-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  letter-spacing: 0.1px;
+  color: var(--syd-text);
+}
+
+.syd-subtitle {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--syd-muted);
+}
+
+.syd-status { flex: 0 0 auto; margin-left: auto; margin-top: 2px; }
+
+.syd-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.syd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.syd-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.syd-label {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--syd-text);
+}
+
+.syd-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--syd-muted);
+}
+
+.syd-root .syd-input {
+  display: flex;
+  width: 100%;
+  height: 38px;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--syd-border-strong);
+  border-radius: 10px;
+  background: var(--syd-field);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.syd-root .syd-input:hover:not(:focus-within) { border-color: var(--dsw-alias-border-l4); }
+
+.syd-root .syd-input:focus-within {
+  border-color: var(--syd-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--syd-accent) 16%, transparent);
+}
+
+.syd-root .syd-input input {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--syd-text);
+}
+
+.syd-root .syd-input input::placeholder { color: var(--syd-faint); }
+
+.syd-root .syd-input.syd-mono input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 12.5px;
+  letter-spacing: -0.1px;
+}
+
+.syd-root .syd-input.syd-invalid {
+  border-color: var(--syd-danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--syd-danger) 14%, transparent);
+}
+
+.syd-root .syd-input .syd-input-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--syd-faint);
+}
+
+.syd-token-options {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 1px;
+}
+
+.syd-segment-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.syd-segment-hint { margin: 0; }
+
+.syd-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font-size: 12.5px;
+  line-height: 1.5;
+  animation: syd-rise 160ms ease-out;
+}
+
+.syd-feedback-icon { flex: 0 0 auto; display: inline-flex; margin-top: 1px; }
+
+.syd-feedback[data-tone='success'] {
+  color: var(--syd-success);
+  background: color-mix(in srgb, var(--syd-success) 9%, transparent);
+  border-color: color-mix(in srgb, var(--syd-success) 22%, transparent);
+}
+
+.syd-feedback[data-tone='error'] {
+  color: var(--syd-danger);
+  background: color-mix(in srgb, var(--syd-danger) 8%, transparent);
+  border-color: color-mix(in srgb, var(--syd-danger) 22%, transparent);
+}
+
+.syd-note {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--syd-warn);
+  background: color-mix(in srgb, var(--syd-warn) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--syd-warn) 22%, transparent);
+}
+
+.syd-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--syd-border);
+}
+
+.syd-actions .syd-spacer { flex: 1 1 auto; }
+
+.syd-root .syd-action-button { border-radius: 10px; font-size: 13px; }
+
+.syd-root .syd-save-button {
+  min-width: 88px;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--syd-text) 12%, transparent);
+}
+
+.syd-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  color: var(--syd-muted);
+  font-size: 13px;
+}
+
+.syd-state-card {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
+  max-width: 640px;
+  border: 1px solid var(--syd-border);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--syd-surface);
+}
+
+.syd-state-card .syd-state-body { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+
+.syd-state-title { margin: 0; font-size: 13px; font-weight: 500; color: var(--syd-text); }
+
+.syd-spin { animation: syd-spin 900ms linear infinite; }
+
+@keyframes syd-spin { to { transform: rotate(360deg); } }
+
+@keyframes syd-rise {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .syd-spin, .syd-feedback { animation: none; }
+  .syd-root .syd-input { transition: none; }
+}
+
+@media (max-width: 520px) {
+  .syd-card { padding: 18px; }
+  .syd-actions .syd-spacer { display: none; }
+  .syd-status { margin-left: 0; }
+}
+`

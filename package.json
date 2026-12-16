@@ -1,0 +1,78 @@
+{
+  "name": "siyuan-dsh-plugin",
+  "version": "0.5.2",
+  "description": "SiYuan plugin: registers SiYuan's built-in MCP server with the shared MCP manager, guides the model to use its tools, and adds a connection settings page",
+  "icon": "./icon.svg",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "lib",
+    "src",
+    "tsdown.config.ts",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/siyuan-note/siyuan-dsh-plugin.git"
+  },
+  "keywords": [
+    "siyuan",
+    "dsh-plugin",
+    "deepseek-harness",
+    "mcp"
+  ],
+  "engines": {
+    "node": ">=22",
+    "dsh": "^0.3.0-rc.3"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-api-remotes"
+      ],
+      "external": [
+        "@deepseek-ai/dsh-client-ui-primitives"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "watch": "tsdown --watch",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json",
+    "test": "tsdown && node --test",
+    "check": "tsc -p tsconfig.json && tsc -p tsconfig.client.json && tsdown && node --test"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "~3.20.0",
+    "@modelcontextprotocol/client": "2.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.1",
+    "@types/react": "^19.0.0",
+    "react": "^19.3.1",
+    "tsdown": "0.23.10",
+    "typescript": "^5.9.0"
+  }
+}
