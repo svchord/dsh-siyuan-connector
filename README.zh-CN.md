@@ -63,6 +63,17 @@ pnpm typecheck    # tsc -p tsconfig.json && tsc -p tsconfig.client.json
 - 源码全部是 TypeScript：Host 半侧在 `src/index.ts`、`src/siyuan.ts`、`src/settings-route.ts`；浏览器半侧在 `src/client/`（`index.tsx`、`SettingsCard.tsx`、`controller.ts`、`locales.ts`、`styles.ts`）。
 - `pnpm build` 执行 `tsdown`（配置见 `tsdown.config.ts`，与 DSH 官方包使用同一构建工具）：Host 打包为 `lib/index.js`（Node ESM，`@deepseek-ai/schemastery` 和 `@modelcontextprotocol/client` 保持外部依赖）；浏览器半侧打包为 `lib/client.js`（CJS），通过 banner/footer 套在 `window.__ModuleLoader__.load` 信封里，`react`、`react/jsx-runtime`、`@deepseek-ai/dsh-client-ui-primitives` 留给 DSH 的共享模块表解析。
 
+## 发布与版本流程
+
+仓库使用 Conventional Commits + release-please 管理版本和变更日志（流程移植自 `vite-plugin-siyuan`）：
+
+- **本地校验**：Husky 的 `commit-msg` 钩子用 commitlint 校验提交信息，`pre-push` 对本次 push 新增的提交再检查一遍。类型允许 `feat`、`fix`、`perf`、`refactor`、`docs`、`test`、`build`、`ci`、`chore`、`revert`。
+- **CI**（`.github/workflows/ci.yml`）：push 到 `main` 或 PR 时，在 Ubuntu 与 Windows 上跑 Node 22/24/26 矩阵：`pnpm install --frozen-lockfile` → `pnpm run check` → `pnpm run build`。
+- **PR 标题**（`.github/workflows/pr-title.yml`）：PR 标题必须符合 Conventional Commits——squash 合并后 release-please 靠标题计算版本号。
+- **发布**（`.github/workflows/release-please.yml`）：push 到 `main` 后 release-please 自动开/更新 Release PR，更新 `package.json`、`CHANGELOG.md` 和 `.release-please-manifest.json`；合并 Release PR 后创建 `vX.Y.Z` 标签与 GitHub Release，并重跑 `pnpm run check` 后执行 `pnpm stage publish --access public --no-git-checks`（`prepack` 会自动构建）。
+- **版本策略**：`bump-minor-pre-major: true`——0.x 阶段 `feat` 升 minor、`fix` 升 patch、破坏性变更（`!` 或 `BREAKING CHANGE`）升 minor。
+- **npm 暂存发布**：使用 OIDC trusted publishing。需先在 npm 包设置里添加本仓库 workflow 为 trusted publisher，且只勾选 “npm stage publish”；发布后到 npmjs.com 用 WebAuthn 批准才真正上线。若遇到 OIDC 404，可按 workflow 注释改用 granular `NPM_TOKEN` 兜底。
+
 ## 架构说明
 
 - **Host 半侧**：与官方 MCP 型连接器（Notion、Linear、腾讯文档）同构。`cordis.patch.yml` 只插入插件自己的一行（`id: siyuan`，`name: siyuan-dsh-plugin`）；`src/index.ts` 导出 `name`、`inject`、`Config`、`apply`。`apply` 调用 `ctx.mcpManager.register('siyuan', { transport: 'streamable-http', url, headers, toolLoading })` 注册服务器，并用 `ctx.systemPrompt.section` 注入模型引导，插件卸载时一并撤下。`Config.url` 与 `Config.toolLoading` 声明为 `.volatile()`，设置系统因此暴露 `siyuan` 命名空间，修改后触发 `loader/volatile-update`，插件据此用新值重新注册服务器。`inject` 还包含 `credentials`：插件通过 `ctx.credentials.resolve(SIYUAN_API_TOKEN)` 判断是否存储了 Token，有 Token 时填 `Authorization: Token ${credential:SIYUAN_API_TOKEN}`，没有时 `headers: {}`；监听 `credentials/reference-updated`，Token 增加或移除时切换注册。

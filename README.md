@@ -65,6 +65,17 @@ pnpm typecheck    # tsc -p tsconfig.json && tsc -p tsconfig.client.json
 - Source is TypeScript: the Host half lives in `src/index.ts`, `src/siyuan.ts`, and `src/settings-route.ts`; the browser half lives in `src/client/` (`index.tsx`, `SettingsCard.tsx`, `controller.ts`, `locales.ts`, `styles.ts`).
 - `pnpm build` runs `tsdown` (configured in `tsdown.config.ts`, the same build tool the official DSH packages use): the Host is bundled to `lib/index.js` (Node ESM, `@deepseek-ai/schemastery` and `@modelcontextprotocol/client` external); the browser half is bundled to `lib/client.js` (CJS) and wrapped through banner/footer in the `window.__ModuleLoader__.load` envelope with `react`, `react/jsx-runtime`, and `@deepseek-ai/dsh-client-ui-primitives` left for DSH's shared module table.
 
+## Release process
+
+The repository uses Conventional Commits + release-please for versions and changelog (ported from `vite-plugin-siyuan`):
+
+- **Local checks**: Husky's `commit-msg` hook runs commitlint on each commit message, and `pre-push` re-checks the commits added by the push. Allowed types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `revert`.
+- **CI** (`.github/workflows/ci.yml`): on pushes to `main` and pull requests, runs Node 22/24/26 on Ubuntu and Windows: `pnpm install --frozen-lockfile` → `pnpm run check` → `pnpm run build`.
+- **PR title** (`.github/workflows/pr-title.yml`): pull request titles must follow Conventional Commits, because release-please derives version bumps from the squashed PR title.
+- **Release** (`.github/workflows/release-please.yml`): pushes to `main` let release-please open/update a Release PR that bumps `package.json`, `CHANGELOG.md`, and `.release-please-manifest.json`. Merging it creates the `vX.Y.Z` tag and GitHub Release, re-runs `pnpm run check`, and runs `pnpm stage publish --access public --no-git-checks` (`prepack` builds automatically).
+- **Versioning**: `bump-minor-pre-major: true` — while on 0.x, `feat` bumps minor, `fix` bumps patch, and breaking changes (`!` or `BREAKING CHANGE`) bump minor.
+- **npm staged publish**: uses OIDC trusted publishing. Configure this repository's workflow as a trusted publisher for the npm package and enable only "npm stage publish"; a maintainer approves the staged version on npmjs.com with WebAuthn before it goes live. If OIDC returns 404, follow the workflow comment to fall back to a granular `NPM_TOKEN`.
+
 ## Understand the implementation
 
 - **Host half** — same shape as the official MCP connectors (Notion, Linear, Tencent Docs): `cordis.patch.yml` inserts one row for the plugin itself (`id: siyuan`, `name: siyuan-dsh-plugin`), and `src/index.ts` exports `name`, `inject`, `Config`, and `apply`. `apply` calls `ctx.mcpManager.register('siyuan', { transport: 'streamable-http', url, headers, toolLoading })` and `ctx.systemPrompt.section` for the model guidance; both are withdrawn when the plugin unloads. `Config.url` and `Config.toolLoading` are volatile fields, so Settings exposes the `siyuan` namespace and edits trigger `loader/volatile-update`, which re-registers the server with the new values. `inject` also includes `credentials`: the plugin checks `ctx.credentials.resolve(SIYUAN_API_TOKEN)` and registers `Authorization: Token ${credential:SIYUAN_API_TOKEN}` when a token is stored or `headers: {}` when none is; it listens to `credentials/reference-updated` and re-registers when token presence changes.
