@@ -1,0 +1,3 @@
+![SiYuan notes flow through the SiYuan plugin's MCP connection into a conversation](preview.svg)
+
+Open the SiYuan plugin in **Plugins → Installed** to reach its connection card. Enter the MCP URL (default `http://127.0.0.1:6806/mcp`), optionally save the API token from SiYuan's **Settings → Authentication** (kept in DSH's credential store, never shown again; leave blank when SiYuan has no token set), choose whether tools load on demand or eagerly, and **Test connection** before or after saving. Changes take effect immediately without restarting Harness.

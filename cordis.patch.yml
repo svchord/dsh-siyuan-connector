@@ -1,0 +1,13 @@
+# SiYuan MCP connector: one host plugin row like the official MCP connectors.
+# The MCP URL and tool loading mode are volatile fields normally edited from the
+# plugin's settings page in Plugins. Override them in the profile's
+# cordis.patch.yml only to pin values:
+#   - id: siyuan
+#     config:
+#       url: http://127.0.0.1:6806/mcp
+#       toolLoading: on-demand
+# The SiYuan API token lives in DSH's credential store under the reference
+# SIYUAN_API_TOKEN (saved from the settings page); it is never written here.
+- insert:
+    - id: siyuan
+      name: dsh-siyuan-connector

@@ -1,0 +1,92 @@
+{
+  "name": "dsh-siyuan-connector",
+  "version": "0.6.1",
+  "description": "SiYuan plugin: registers SiYuan's built-in MCP server with the shared MCP manager, guides the model to use its tools, and adds a connection settings page",
+  "icon": "./icon.svg",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "lib",
+    "src",
+    "tsdown.config.ts",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/svchord/dsh-siyuan-connector.git"
+  },
+  "homepage": "https://github.com/svchord/dsh-siyuan-connector#readme",
+  "bugs": {
+    "url": "https://github.com/svchord/dsh-siyuan-connector/issues"
+  },
+  "keywords": [
+    "siyuan",
+    "dsh-plugin",
+    "deepseek-harness",
+    "mcp"
+  ],
+  "engines": {
+    "node": ">=22.18.0",
+    "dsh": "^0.3.0-rc.3"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-api-remotes"
+      ],
+      "external": [
+        "@deepseek-ai/dsh-client-ui-primitives"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "watch": "tsdown --watch",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json",
+    "test": "tsdown && node --test",
+    "check": "tsc -p tsconfig.json && tsc -p tsconfig.client.json && tsdown && node --test",
+    "prepack": "pnpm run build",
+    "prepare": "husky",
+    "commitlint": "commitlint --from origin/main --to HEAD --verbose"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "~3.20.0",
+    "@modelcontextprotocol/client": "2.5.0"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.2.4",
+    "@commitlint/config-conventional": "^21.2.4",
+    "@types/node": "^22.20.1",
+    "@types/react": "^19.0.0",
+    "husky": "^9.1.7",
+    "react": "^19.3.1",
+    "tsdown": "0.23.10",
+    "typescript": "^5.9.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}
