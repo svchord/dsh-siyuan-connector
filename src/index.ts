@@ -3,7 +3,7 @@
  * tells the model to call it the SiYuan plugin, and serves the connection test behind its settings page. The manager
  * owns connection, credential templates, and tool loading; the server's `mcp__siyuan__*` tools are listed in the
  * system prompt according to `toolLoading`.
- * @module siyuan-dsh-plugin
+ * @module dsh-siyuan-connector
  */
 import z from '@deepseek-ai/schemastery'
 import { DEFAULT_URL, SERVER_NAME, TOKEN_REF, type ToolLoading } from './shared'

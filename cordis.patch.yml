@@ -10,4 +10,4 @@
 # SIYUAN_API_TOKEN (saved from the settings page); it is never written here.
 - insert:
     - id: siyuan
-      name: siyuan-dsh-plugin
+      name: dsh-siyuan-connector

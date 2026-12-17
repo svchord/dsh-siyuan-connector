@@ -71,7 +71,7 @@ async function resolveDraftToken(draft: TestDraft, endpoint: URL, config: RouteC
 }
 
 /**
- * Register the `POST /api/siyuan-dsh-plugin/test` route.
+ * Register the `POST /api/dsh-siyuan-connector/test` route.
  * @param connection - connection service owning the fetch route.
  * @param credentials - credential service holding the saved token.
  * @param config - live plugin config, read per request for the saved endpoint.

@@ -8,7 +8,7 @@ import { defineConfig } from 'tsdown'
  */
 export default defineConfig([
   {
-    name: 'siyuan-dsh-plugin:host',
+    name: 'dsh-siyuan-connector:host',
     entry: { index: 'src/index.ts' },
     format: 'esm',
     platform: 'node',
@@ -23,7 +23,7 @@ export default defineConfig([
     report: false,
   },
   {
-    name: 'siyuan-dsh-plugin:client',
+    name: 'dsh-siyuan-connector:client',
     entry: { client: 'src/client/index.tsx' },
     format: 'cjs',
     platform: 'browser',
@@ -38,7 +38,7 @@ export default defineConfig([
       neverBundle: ['react', 'react/jsx-runtime', 'react-dom', '@deepseek-ai/dsh-client-ui-primitives'],
     },
     banner: `window.__ModuleLoader__.load({
-  id: "siyuan-dsh-plugin",
+  id: "dsh-siyuan-connector",
   factory(require) {
     const module = { exports: {} };
     const exports = module.exports;`,

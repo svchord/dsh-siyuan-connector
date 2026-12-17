@@ -13,7 +13,7 @@ export const SERVER_NAME = 'siyuan'
 export const TOKEN_REF = 'SIYUAN_API_TOKEN'
 
 /** Host fetch route used by the settings page's "Test connection" action. */
-export const TEST_ROUTE = '/api/siyuan-dsh-plugin/test'
+export const TEST_ROUTE = '/api/dsh-siyuan-connector/test'
 
 /** Supported MCP tool loading modes, matching the shared MCP manager. */
 export const TOOL_LOADING_MODES = ['eager', 'on-demand'] as const

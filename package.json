@@ -1,5 +1,5 @@
 {
-  "name": "siyuan-dsh-plugin",
+  "name": "dsh-siyuan-connector",
   "version": "0.5.2",
   "description": "SiYuan plugin: registers SiYuan's built-in MCP server with the shared MCP manager, guides the model to use its tools, and adds a connection settings page",
   "icon": "./icon.svg",

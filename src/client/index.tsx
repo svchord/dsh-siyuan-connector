@@ -32,7 +32,7 @@ export function apply(ctx: ClientContext): void {
 
   ctx.effect(() => ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
     name: 'plugins.bundle.config',
-    key: 'siyuan-dsh-plugin',
+    key: 'dsh-siyuan-connector',
     locale: NS,
     inject: () => ({ controller }),
   }, SettingsCard)), 'siyuan: settings card')

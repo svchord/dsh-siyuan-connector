@@ -5,7 +5,7 @@ import vm from 'node:vm'
 import { apply, Config, inject as hostInject, name } from '../lib/index.js'
 
 const DEFAULT_URL = 'http://127.0.0.1:6806/mcp'
-const TEST_ROUTE = '/api/siyuan-dsh-plugin/test'
+const TEST_ROUTE = '/api/dsh-siyuan-connector/test'
 const TOKEN_REF = 'SIYUAN_API_TOKEN'
 
 /** Fake Host context recording mcpManager registrations, prompt sections, events, and the settings route. */
@@ -72,7 +72,7 @@ function liveConfig(url, toolLoading = 'on-demand') {
 }
 
 async function postJson(route, body, headers = { 'content-type': 'application/json' }) {
-  const request = new Request('http://127.0.0.1/api/siyuan-dsh-plugin/test', {
+  const request = new Request('http://127.0.0.1/api/dsh-siyuan-connector/test', {
     method: 'POST',
     headers,
     body: typeof body === 'string' ? body : JSON.stringify(body),
@@ -248,7 +248,7 @@ test('the client bundle registers the bundle config card and drives save and tes
   }
   vm.runInNewContext(code, sandbox, { filename: 'client.js' })
 
-  assert.equal(registration.id, 'siyuan-dsh-plugin')
+  assert.equal(registration.id, 'dsh-siyuan-connector')
   assert.equal(typeof registration.factory, 'function')
 
   const reactStub = { useId: () => 'id', useSyncExternalStore: () => undefined, useState: () => [undefined, () => {}] }
@@ -342,7 +342,7 @@ test('the client bundle registers the bundle config card and drives save and tes
   assert.equal(registeredSlots.length, 1)
   const slot = registeredSlots[0]
   assert.equal(slot.options.name, 'plugins.bundle.config')
-  assert.equal(slot.options.key, 'siyuan-dsh-plugin')
+  assert.equal(slot.options.key, 'dsh-siyuan-connector')
   assert.equal(slot.options.locale, 'siyuanConnection')
   assert.equal(typeof slot.component, 'function')
 
@@ -354,7 +354,7 @@ test('the client bundle registers the bundle config card and drives save and tes
   // No stored token: the draft is valid and the Host route is asked to probe without Authorization.
   await controller.test()
   assert.equal(fetchCalls.length, 1)
-  assert.equal(fetchCalls[0].url, './api/siyuan-dsh-plugin/test')
+  assert.equal(fetchCalls[0].url, './api/dsh-siyuan-connector/test')
   assert.deepEqual(JSON.parse(fetchCalls[0].init.body), { url: DEFAULT_URL, token: '', removeToken: false })
   assert.equal(controller.getSnapshot().feedback.key, 'connected')
 
@@ -370,7 +370,7 @@ test('the client bundle registers the bundle config card and drives save and tes
 
   await controller.test()
   assert.equal(fetchCalls.length, 2)
-  assert.equal(fetchCalls[1].url, './api/siyuan-dsh-plugin/test')
+  assert.equal(fetchCalls[1].url, './api/dsh-siyuan-connector/test')
   assert.deepEqual(JSON.parse(fetchCalls[1].init.body), { url: 'https://notes.example.com/mcp', token: '', removeToken: false })
   assert.equal(controller.getSnapshot().feedback.key, 'connected')
   assert.deepEqual(JSON.parse(JSON.stringify(controller.getSnapshot().feedback.params)), { count: 3 })
