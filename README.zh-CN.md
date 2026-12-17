@@ -68,13 +68,14 @@ API Token 不会写进配置文件：存储了 Token 时，Host 插件注册 `Au
 
 ```sh
 pnpm install
-pnpm check        # 两半类型检查 + 构建 + node --test
+pnpm check        # 两半类型检查 + 构建 + Vitest
 pnpm build        # 只重新构建 lib/
 pnpm typecheck    # tsc -p tsconfig.json && tsc -p tsconfig.client.json
 ```
 
 - 源码全部是 TypeScript：Host 半侧在 `src/index.ts`、`src/siyuan.ts`、`src/settings-route.ts`；浏览器半侧在 `src/client/`（`index.tsx`、`SettingsCard.tsx`、`controller.ts`、`locales.ts`、`styles.ts`）。两侧共用的 URL/Token 校验规则、常量和错误码守卫放在 `src/shared.ts`。
 - `pnpm build` 执行 `tsdown`（配置见 `tsdown.config.ts`，与 DSH 官方包使用同一构建工具）：Host 打包为 `lib/index.js`（Node ESM，`@deepseek-ai/schemastery` 和 `@modelcontextprotocol/client` 保持外部依赖）；浏览器半侧打包为 `lib/client.js`（CJS），通过 banner/footer 套在 `window.__ModuleLoader__.load` 信封里，`react`、`react/jsx-runtime`、`@deepseek-ai/dsh-client-ui-primitives` 留给 DSH 的共享模块表解析。
+- 测试在 `tests/index.spec.ts`，使用 Vitest（`vitest.config.ts`），Host 部分直接从 `src/index.ts` 导入源码；客户端 bundle 测试会读取构建后的 `lib/client.js`，因此 `pnpm test` 会先执行 `tsdown`。
 
 ## 发布与版本流程
 

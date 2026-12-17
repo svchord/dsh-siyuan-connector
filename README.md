@@ -68,13 +68,14 @@ To expose only some tools, select them in SiYuan under **Settings → Capabiliti
 
 ```sh
 pnpm install
-pnpm check        # typecheck both halves, build, and run node --test
+pnpm check        # typecheck both halves, build, and run Vitest
 pnpm build        # rebuild lib/ only
 pnpm typecheck    # tsc -p tsconfig.json && tsc -p tsconfig.client.json
 ```
 
 - The source is TypeScript: the Host half lives in `src/index.ts`, `src/siyuan.ts`, and `src/settings-route.ts`; the browser half lives in `src/client/` (`index.tsx`, `SettingsCard.tsx`, `controller.ts`, `locales.ts`, `styles.ts`). `src/shared.ts` holds the URL/token rules, constants, and error-code guards shared by both halves.
 - `pnpm build` runs `tsdown` (`tsdown.config.ts`), matching the build tool used by official DSH packages. The Host is bundled to `lib/index.js` as Node ESM with `@deepseek-ai/schemastery` and `@modelcontextprotocol/client` left external. The browser half is bundled to `lib/client.js` as CJS and wrapped in `window.__ModuleLoader__.load` via banner/footer, leaving `react`, `react/jsx-runtime`, and `@deepseek-ai/dsh-client-ui-primitives` to DSH's shared module table.
+- Tests live in `tests/index.spec.ts` and use Vitest (`vitest.config.ts`), importing the Host source directly from `src/index.ts`. The client-bundle test loads the built `lib/client.js`, so `pnpm test` runs `tsdown` first.
 
 ## Release process
 
