@@ -369,7 +369,7 @@ export class SettingsController {
 
   private setState(patch: Partial<SettingsState>): void {
     this.state = { ...this.state, ...patch }
-    for (const listener of [...this.listeners]) listener()
+    for (const listener of Array.from(this.listeners)) listener()
   }
 
   private syncFromScope(): void {
