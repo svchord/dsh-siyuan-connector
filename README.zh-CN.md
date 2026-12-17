@@ -54,6 +54,7 @@ dsh plugin --profile desktop add .
 - **设置集成在 DSH 内**：在「插件」页修改 MCP 地址、切换工具加载方式、测试连接和查看错误。
 - **可选 API Token**：只写不读地存入 DSH 凭据库，引用名为 `SIYUAN_API_TOKEN`；思源未开启鉴权时留空即可。
 - **灵活的工具加载**：`on-demand`（默认）先向模型提供工具索引，由 agent 按需加载；`eager` 直接加载全部工具。
+- **开发工具 MCP**：设置卡片内的「开发工具」tab 可启用并注册 `siyuan-devtools`（stdio MCP），默认按需加载，同样通过 `ctx.mcpManager.register` 管理，并可单独测试连接。
 - **8 种界面语言**：`zh`、`en`、`ja`、`es`、`fr`、`de`、`ru`、`pt`。
 
 ## 设置
@@ -64,8 +65,12 @@ dsh plugin --profile desktop add .
 | **思源 API Token** | 可选且只写不读，保存在 DSH 凭据库的 `SIYUAN_API_TOKEN` 引用下。可在思源的 **设置 → 鉴权** 中查看。留空会保留已有 Token；勾选 **保存时移除 Token** 可删除。修改地址后需要输入新 Token 或移除已保存的 Token。 |
 | **工具加载方式** | `on-demand` 先提供思源工具索引，由 agent 按需加载；`eager` 将全部 `mcp__siyuan__*` 工具直接加入提示词。 |
 | **测试连接** | 由 Host 插件探测当前填写的地址和 Token，成功时返回思源版本与可用工具数量，失败时给出可操作的错误提示。 |
+| **开发工具 → 启用开发工具 MCP** | 是否把 `siyuan-devtools`（stdio MCP）一并注册为 `mcp__siyuan-devtools__*`。默认开启。 |
+| **开发工具 → 工具加载方式** | 控制开发工具 MCP 的加载方式，默认 `on-demand`。 |
+| **开发工具 → 开发工具入口** | 可选。指向 `siyuan-devtools-mcp.js` 的绝对路径；留空时依次尝试已安装的 `siyuan-devtools` 包或 `npx`。 |
+| **开发工具 → 测试连接** | 由 Host 插件使用当前填写的入口（留空则按回退顺序解析）执行 `siyuan-devtools` 的 MCP 握手和工具发现，不拉起思源客户端；成功时返回版本和工具数量。 |
 
-点击 **保存** 后，地址和工具加载方式写入插件条目的易变配置（由设置系统持久化到 profile 的 `cordis.patch.yml`），Token 写入 DSH 凭据库。MCP 管理器会立即生效：新增、移除 Token 或地址变化会重新注册服务器；轮换已有 Token 时会自动刷新 `Authorization` 请求头，无需重启。
+两个 tab 各自维护独立的草稿、测试连接、保存、放弃修改和错误提示；在某个 tab 保存或测试只校验并写入该 tab 的配置，不会触发另一个 tab 的校验或错误。点击 **保存** 后，配置写入插件条目的易变配置（由设置系统持久化到 profile 的 `cordis.patch.yml`），连接 tab 的 Token 写入 DSH 凭据库。MCP 管理器会立即生效：新增、移除 Token 或地址变化会重新注册服务器；轮换已有 Token 时会自动刷新 `Authorization` 请求头，无需重启。
 
 ### 配置文件
 
@@ -76,6 +81,9 @@ dsh plugin --profile desktop add .
   config:
     url: http://127.0.0.1:6806/mcp
     toolLoading: on-demand
+    devtoolsEnabled: true
+    devtoolsToolLoading: on-demand
+    devtoolsEntry: ''
 ```
 
 API Token 不会写入配置文件。存储了 Token 时，Host 注册 `Authorization: Token ${credential:SIYUAN_API_TOKEN}`，由 MCP 管理器从 DSH 凭据库展开（也支持 `SIYUAN_API_TOKEN` 环境变量兜底）；没有 Token 时，注册不带 `Authorization` 头的服务器，用于连接未启用鉴权的思源。
@@ -109,7 +117,7 @@ pnpm typecheck    # tsc -p tsconfig.json && tsc -p tsconfig.client.json
 <summary>实现细节</summary>
 
 - `cordis.patch.yml` 插入一行（`id: siyuan`、`name: dsh-siyuan-connector`）；`src/index.ts` 导出 `name`、`inject`、`Config` 和 `apply`，注册 streamable HTTP MCP 服务器，并通过 `ctx.systemPrompt.section` 添加模型引导，卸载时一并撤下。
-- `Config.url` 与 `Config.toolLoading` 是易变字段，修改后触发易变配置更新并重新注册服务器。
+- `Config.url`、`Config.toolLoading` 以及开发工具相关字段都是易变字段，修改后触发易变配置更新并重新注册服务器。开发工具入口由 `src/devtools.ts` 解析，默认优先 `devtoolsEntry`，其次环境变量 `SIYUAN_DEVTOOLS_MCP_ENTRY`、已安装包或 `npx`。
 - 需认证的测试路由 `POST /api/dsh-siyuan-connector/test` 通过 DSH 官方 MCP 客户端栈探测思源（15 秒超时、不跟随重定向），返回版本与工具数量或带错误码的结果；已存 Token 不会离开 Host。
 - 浏览器半侧注册 `plugins.bundle.config` 槽位和 `siyuanConnection` 多语言命名空间。保存设置是原子的：先写配置，Token 写入失败时回滚配置。
 - 运行时依赖为 `@deepseek-ai/schemastery`；其他 `@deepseek-ai/dsh-*` 包由 DSH 自带，声明为 peer dependencies。

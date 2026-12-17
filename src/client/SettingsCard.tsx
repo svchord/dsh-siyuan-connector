@@ -1,9 +1,11 @@
 /**
- * SiYuan connection settings card: rendered on the plugin bundle page (`plugins.bundle.config`). MCP URL and tool
- * loading edits persist to the volatile config namespace; the API token is write-only and stored in DSH's credential
- * store. "Test connection" probes SiYuan through the Host plugin's fetch route.
+ * Settings card for SiYuan: two independent tabs rendered on the plugin bundle page (`plugins.bundle.config`).
+ * The connection tab owns the MCP URL, flow-control mode, API token, and its own test/save/feedback state. The
+ * developer tools tab owns `siyuan-devtools` stdio registration settings, test connection, and its own
+ * test/save/feedback state. The tabs share only the namespace snapshot and do not validate or surface each
+ * other's errors.
  */
-import { useId, useSyncExternalStore } from 'react'
+import { useId, useState, useSyncExternalStore } from 'react'
 import {
   Button,
   Checkbox,
@@ -20,7 +22,12 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Translate } from '@deepseek-ai/dsh-client-locale/client'
 import { DEFAULT_URL, MAX_TOKEN_LENGTH, type ToolLoading } from '../shared.ts'
-import { isDirty, type SettingsController } from './controller.ts'
+import {
+  isConnectionDirty,
+  isDevtoolsDirty,
+  type Feedback,
+  type SettingsController,
+} from './controller.ts'
 
 /** Props the plugin page passes to the registered settings card. */
 export interface SettingsCardProps {
@@ -32,13 +39,33 @@ export interface SettingsCardProps {
   view?: string
 }
 
+function FeedbackNote({ feedback, t }: { feedback: Feedback | null; t: Translate }) {
+  if (feedback === null) return null
+  return (
+    <div
+      className="syd-feedback"
+      data-tone={feedback.tone}
+      role={feedback.tone === 'error' ? 'alert' : 'status'}
+      aria-live={feedback.tone === 'error' ? 'assertive' : 'polite'}
+    >
+      <span className="syd-feedback-icon" aria-hidden="true">
+        {feedback.tone === 'success'
+          ? <IconCheckCircleFillRegular size={16} />
+          : <IconWarningTriangleOutlineRegular size={16} />}
+      </span>
+      <span>{t(feedback.key, feedback.params)}</span>
+    </div>
+  )
+}
+
 /**
- * Render the SiYuan connection settings card.
+ * Render the two-tab SiYuan settings card.
  * @param props - locale reader and injected controller.
  * @returns the settings card, or its loading/unavailable state.
  */
 export function SettingsCard({ t, controller }: SettingsCardProps) {
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
+  const [tab, setTab] = useState<'connection' | 'devtools'>('connection')
   const titleId = useId()
   const urlId = useId()
   const urlHintId = useId()
@@ -46,6 +73,10 @@ export function SettingsCard({ t, controller }: SettingsCardProps) {
   const tokenHintId = useId()
   const loadingId = useId()
   const loadingHintId = useId()
+  const devtoolsLoadingId = useId()
+  const devtoolsLoadingHintId = useId()
+  const devtoolsEntryId = useId()
+  const devtoolsEntryHintId = useId()
 
   if (state.phase === 'loading') {
     return (
@@ -77,165 +108,296 @@ export function SettingsCard({ t, controller }: SettingsCardProps) {
     )
   }
 
-  const dirty = isDirty(state)
-  const busy = state.busy !== null
-  const editable = state.writable && !busy
-  const feedback = state.feedback
-  const urlInvalid = feedback?.tone === 'error' && feedback.key === 'invalidURL'
-  const tokenInvalid = feedback?.tone === 'error'
-    && (feedback.key === 'invalidToken' || feedback.key === 'changedURL')
-  const readOnly = !state.writable || !state.tokenWritable
+  const { connection, devtools } = state
+  const showingDevtools = tab === 'devtools'
+  const connectionDirty = isConnectionDirty(state)
+  const devtoolsDirty = isDevtoolsDirty(state)
+  const connectionEditable = state.writable && connection.busy === null
+  const devtoolsEditable = state.writable && devtools.busy === null
+  const connectionFeedback = connection.feedback
+  const devtoolsFeedback = devtools.feedback
+  const urlInvalid = connectionFeedback?.tone === 'error' && connectionFeedback.key === 'invalidURL'
+  const tokenInvalid = connectionFeedback?.tone === 'error'
+    && (connectionFeedback.key === 'invalidToken' || connectionFeedback.key === 'changedURL')
+  const entryInvalid = devtoolsFeedback?.tone === 'error' && devtoolsFeedback.key === 'invalidEntry'
+  const connectionReadOnly = !state.writable || !connection.tokenWritable
+  const devtoolsReadOnly = !state.writable
 
   return (
     <div className="syd-root">
       <section className="syd-card" aria-labelledby={titleId}>
+        <div className="syd-tabs" role="tablist" aria-label={t('title')}>
+          <button
+            type="button"
+            id={`${titleId}-tab-connection`}
+            role="tab"
+            className="syd-tab"
+            aria-selected={tab === 'connection'}
+            aria-controls={`${titleId}-panel-connection`}
+            onClick={() => { setTab('connection') }}
+          >
+            {t('tabConnection')}
+          </button>
+          <button
+            type="button"
+            id={`${titleId}-tab-devtools`}
+            role="tab"
+            className="syd-tab"
+            aria-selected={tab === 'devtools'}
+            aria-controls={`${titleId}-panel-devtools`}
+            onClick={() => { setTab('devtools') }}
+          >
+            {t('tabDevtools')}
+          </button>
+        </div>
+
         <header className="syd-header">
           <span className="syd-mark" aria-hidden="true"><IconCordisPluginOutlineRegular size={19} /></span>
           <div className="syd-heading">
             <div className="syd-title-row">
-              <h3 id={titleId} className="syd-title">{t('title')}</h3>
+              <h3 id={titleId} className="syd-title">
+                {showingDevtools ? t('devtoolsTitle') : t('title')}
+              </h3>
             </div>
-            <p className="syd-subtitle">{t('subtitle')}</p>
+            <p className="syd-subtitle">
+              {showingDevtools ? t('devtoolsSubtitle') : t('subtitle')}
+            </p>
           </div>
-          <span className="syd-status">
-            {state.tokenConfigured
-              ? <Tag tone="success">{t('tokenConfigured')}</Tag>
-              : <Tag tone="neutral">{t('tokenNotSet')}</Tag>}
-          </span>
+          {!showingDevtools
+            ? (
+              <span className="syd-status">
+                {connection.tokenConfigured
+                  ? <Tag tone="success">{t('tokenConfigured')}</Tag>
+                  : <Tag tone="neutral">{t('tokenNotSet')}</Tag>}
+              </span>
+            )
+            : null}
         </header>
 
         <form
           className="syd-form"
           onSubmit={(event) => {
             event.preventDefault()
-            if (dirty && editable) void controller.save()
+            if (showingDevtools) {
+              if (devtoolsDirty && devtoolsEditable) void controller.saveDevtools()
+            } else if (connectionDirty && connectionEditable) {
+              void controller.saveConnection()
+            }
           }}
         >
-          <div className="syd-field">
-            <div className="syd-label-row">
-              <label className="syd-label" htmlFor={urlId}>{t('url')}</label>
-            </div>
-            <Input
-              id={urlId}
-              className={`syd-input syd-mono${urlInvalid ? ' syd-invalid' : ''}`}
-              type="url"
-              inputMode="url"
-              spellCheck={false}
-              autoComplete="off"
-              placeholder={DEFAULT_URL}
-              value={state.draftUrl}
-              disabled={!editable}
-              aria-invalid={urlInvalid ? true : undefined}
-              aria-describedby={urlHintId}
-              icon={<span className="syd-input-icon"><IconLinkOutlineRegular size={15} /></span>}
-              onChange={(event) => { controller.setUrl(event.target.value) }}
-            />
-            <p className="syd-hint" id={urlHintId}>{t('urlHint')}</p>
-          </div>
-
-          <div className="syd-field">
-            <div className="syd-label-row">
-              <label className="syd-label" htmlFor={tokenId}>{t('token')}</label>
-            </div>
-            <Input
-              id={tokenId}
-              className={`syd-input syd-mono${tokenInvalid ? ' syd-invalid' : ''}`}
-              type="password"
-              autoComplete="new-password"
-              spellCheck={false}
-              maxLength={MAX_TOKEN_LENGTH}
-              placeholder={state.tokenConfigured ? t('savedToken') : t('tokenPlaceholder')}
-              value={state.tokenInput}
-              disabled={!editable || state.removeToken}
-              aria-invalid={tokenInvalid ? true : undefined}
-              aria-describedby={tokenHintId}
-              icon={<span className="syd-input-icon"><IconApiOutlineRegular size={15} /></span>}
-              onChange={(event) => { controller.setToken(event.target.value) }}
-            />
-            <p className="syd-hint" id={tokenHintId}>{t('tokenHint')}</p>
-            {state.tokenConfigured
-              ? (
-                <Checkbox
-                  className="syd-checkbox"
-                  checked={state.removeToken}
-                  disabled={!editable}
-                  label={t('remove')}
-                  onChange={(next) => { controller.setRemoveToken(next) }}
-                />
-              )
-              : null}
-          </div>
-
-          <div className="syd-field">
-            <span className="syd-label">{t('toolLoading')}</span>
-            <div className="syd-segment-row">
-              <SegmentedControl<ToolLoading>
-                id={loadingId}
-                value={state.draftToolLoading}
-                label={t('toolLoading')}
-                disabled={!editable}
-                options={[
-                  { value: 'on-demand', label: t('onDemand') },
-                  { value: 'eager', label: t('eager') },
-                ]}
-                onChange={(next) => { controller.setToolLoading(next) }}
-              />
-            </div>
-            <p className="syd-hint syd-segment-hint" id={loadingHintId}>
-              {state.draftToolLoading === 'eager' ? t('eagerHint') : t('onDemandHint')}
-            </p>
-          </div>
-
-          {feedback !== null
+          {showingDevtools
             ? (
               <div
-                className="syd-feedback"
-                data-tone={feedback.tone}
-                role={feedback.tone === 'error' ? 'alert' : 'status'}
-                aria-live={feedback.tone === 'error' ? 'assertive' : 'polite'}
+                id={`${titleId}-panel-devtools`}
+                className="syd-tab-panel"
+                role="tabpanel"
+                aria-labelledby={`${titleId}-tab-devtools`}
               >
-                <span className="syd-feedback-icon" aria-hidden="true">
-                  {feedback.tone === 'success'
-                    ? <IconCheckCircleFillRegular size={16} />
-                    : <IconWarningTriangleOutlineRegular size={16} />}
-                </span>
-                <span>{t(feedback.key, feedback.params)}</span>
+                <div className="syd-field">
+                  <Checkbox
+                    className="syd-checkbox"
+                    checked={devtools.draftEnabled}
+                    disabled={!devtoolsEditable}
+                    label={t('devtoolsEnabled')}
+                    onChange={(next) => { controller.setDevtoolsEnabled(next) }}
+                  />
+                  <p className="syd-hint">{t('devtoolsHint')}</p>
+                </div>
+
+                <div className="syd-field">
+                  <span className="syd-label">{t('toolLoading')}</span>
+                  <div className="syd-segment-row">
+                    <SegmentedControl<ToolLoading>
+                      id={devtoolsLoadingId}
+                      value={devtools.draftToolLoading}
+                      label={t('toolLoading')}
+                      disabled={!devtoolsEditable}
+                      options={[
+                        { value: 'on-demand', label: t('onDemand') },
+                        { value: 'eager', label: t('eager') },
+                      ]}
+                      onChange={(next) => { controller.setDevtoolsToolLoading(next) }}
+                    />
+                  </div>
+                  <p className="syd-hint syd-segment-hint" id={devtoolsLoadingHintId}>
+                    {devtools.draftToolLoading === 'eager' ? t('eagerHint') : t('onDemandHint')}
+                  </p>
+                </div>
+
+                <div className="syd-field">
+                  <div className="syd-label-row">
+                    <label className="syd-label" htmlFor={devtoolsEntryId}>{t('devtoolsEntry')}</label>
+                  </div>
+                  <Input
+                    id={devtoolsEntryId}
+                    className={`syd-input syd-mono${entryInvalid ? ' syd-invalid' : ''}`}
+                    type="text"
+                    spellCheck={false}
+                    autoComplete="off"
+                    placeholder=".../dist/bin/siyuan-devtools-mcp.js"
+                    value={devtools.draftEntry}
+                    disabled={!devtoolsEditable}
+                    aria-invalid={entryInvalid ? true : undefined}
+                    aria-describedby={devtoolsEntryHintId}
+                    onChange={(event) => { controller.setDevtoolsEntry(event.target.value) }}
+                  />
+                  <p className="syd-hint" id={devtoolsEntryHintId}>{t('devtoolsEntryHint')}</p>
+                </div>
+
+                <FeedbackNote feedback={devtoolsFeedback} t={t} />
+
+                {devtoolsReadOnly ? <p className="syd-note" role="note">{t('readOnly')}</p> : null}
+
+                <div className="syd-actions">
+                  <Button
+                    className="syd-action-button"
+                    variant="outline"
+                    size="md"
+                    disabled={devtools.busy !== null}
+                    onClick={() => { void controller.testDevtools() }}
+                  >
+                    {devtools.busy === 'testing' ? t('testing') : t('test')}
+                  </Button>
+                  <Button
+                    className="syd-action-button"
+                    variant="ghost"
+                    size="md"
+                    disabled={!devtoolsEditable || !devtoolsDirty}
+                    onClick={controller.discardDevtools}
+                  >
+                    {t('discard')}
+                  </Button>
+                  <span className="syd-spacer" />
+                  <Button
+                    className="syd-action-button syd-save-button"
+                    variant="primary"
+                    size="md"
+                    type="submit"
+                    disabled={!devtoolsEditable || !devtoolsDirty}
+                  >
+                    {devtools.busy === 'saving' ? t('saving') : t('save')}
+                  </Button>
+                </div>
               </div>
             )
-            : null}
+            : (
+              <div
+                id={`${titleId}-panel-connection`}
+                className="syd-tab-panel"
+                role="tabpanel"
+                aria-labelledby={`${titleId}-tab-connection`}
+              >
+                <div className="syd-field">
+                  <div className="syd-label-row">
+                    <label className="syd-label" htmlFor={urlId}>{t('url')}</label>
+                  </div>
+                  <Input
+                    id={urlId}
+                    className={`syd-input syd-mono${urlInvalid ? ' syd-invalid' : ''}`}
+                    type="url"
+                    inputMode="url"
+                    spellCheck={false}
+                    autoComplete="off"
+                    placeholder={DEFAULT_URL}
+                    value={connection.draftUrl}
+                    disabled={!connectionEditable}
+                    aria-invalid={urlInvalid ? true : undefined}
+                    aria-describedby={urlHintId}
+                    icon={<span className="syd-input-icon"><IconLinkOutlineRegular size={15} /></span>}
+                    onChange={(event) => { controller.setUrl(event.target.value) }}
+                  />
+                  <p className="syd-hint" id={urlHintId}>{t('urlHint')}</p>
+                </div>
 
-          {readOnly ? <p className="syd-note" role="note">{t('readOnly')}</p> : null}
+                <div className="syd-field">
+                  <div className="syd-label-row">
+                    <label className="syd-label" htmlFor={tokenId}>{t('token')}</label>
+                  </div>
+                  <Input
+                    id={tokenId}
+                    className={`syd-input syd-mono${tokenInvalid ? ' syd-invalid' : ''}`}
+                    type="password"
+                    autoComplete="new-password"
+                    spellCheck={false}
+                    maxLength={MAX_TOKEN_LENGTH}
+                    placeholder={connection.tokenConfigured ? t('savedToken') : t('tokenPlaceholder')}
+                    value={connection.tokenInput}
+                    disabled={!connectionEditable || connection.removeToken}
+                    aria-invalid={tokenInvalid ? true : undefined}
+                    aria-describedby={tokenHintId}
+                    icon={<span className="syd-input-icon"><IconApiOutlineRegular size={15} /></span>}
+                    onChange={(event) => { controller.setToken(event.target.value) }}
+                  />
+                  <p className="syd-hint" id={tokenHintId}>{t('tokenHint')}</p>
+                  {connection.tokenConfigured
+                    ? (
+                      <Checkbox
+                        className="syd-checkbox"
+                        checked={connection.removeToken}
+                        disabled={!connectionEditable}
+                        label={t('remove')}
+                        onChange={(next) => { controller.setRemoveToken(next) }}
+                      />
+                    )
+                    : null}
+                </div>
 
-          <div className="syd-actions">
-            <Button
-              className="syd-action-button"
-              variant="outline"
-              size="md"
-              disabled={!state.writable || busy}
-              onClick={() => { void controller.test() }}
-            >
-              {state.busy === 'testing' ? t('testing') : t('test')}
-            </Button>
-            <Button
-              className="syd-action-button"
-              variant="ghost"
-              size="md"
-              disabled={!editable || !dirty}
-              onClick={controller.discard}
-            >
-              {t('discard')}
-            </Button>
-            <span className="syd-spacer" />
-            <Button
-              className="syd-action-button syd-save-button"
-              variant="primary"
-              size="md"
-              type="submit"
-              disabled={!editable || !dirty}
-            >
-              {state.busy === 'saving' ? t('saving') : t('save')}
-            </Button>
-          </div>
+                <div className="syd-field">
+                  <span className="syd-label">{t('toolLoading')}</span>
+                  <div className="syd-segment-row">
+                    <SegmentedControl<ToolLoading>
+                      id={loadingId}
+                      value={connection.draftToolLoading}
+                      label={t('toolLoading')}
+                      disabled={!connectionEditable}
+                      options={[
+                        { value: 'on-demand', label: t('onDemand') },
+                        { value: 'eager', label: t('eager') },
+                      ]}
+                      onChange={(next) => { controller.setToolLoading(next) }}
+                    />
+                  </div>
+                  <p className="syd-hint syd-segment-hint" id={loadingHintId}>
+                    {connection.draftToolLoading === 'eager' ? t('eagerHint') : t('onDemandHint')}
+                  </p>
+                </div>
+
+                <FeedbackNote feedback={connectionFeedback} t={t} />
+
+                {connectionReadOnly ? <p className="syd-note" role="note">{t('readOnly')}</p> : null}
+
+                <div className="syd-actions">
+                  <Button
+                    className="syd-action-button"
+                    variant="outline"
+                    size="md"
+                    disabled={!state.writable || connection.busy !== null}
+                    onClick={() => { void controller.testConnection() }}
+                  >
+                    {connection.busy === 'testing' ? t('testing') : t('test')}
+                  </Button>
+                  <Button
+                    className="syd-action-button"
+                    variant="ghost"
+                    size="md"
+                    disabled={!connectionEditable || !connectionDirty}
+                    onClick={controller.discardConnection}
+                  >
+                    {t('discard')}
+                  </Button>
+                  <span className="syd-spacer" />
+                  <Button
+                    className="syd-action-button syd-save-button"
+                    variant="primary"
+                    size="md"
+                    type="submit"
+                    disabled={!connectionEditable || !connectionDirty}
+                  >
+                    {connection.busy === 'saving' ? t('saving') : t('save')}
+                  </Button>
+                </div>
+              </div>
+            )}
         </form>
       </section>
     </div>

@@ -88,6 +88,53 @@ export const STYLES = `
 
 .syd-status { flex: 0 0 auto; margin-left: auto; margin-top: 2px; }
 
+.syd-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: -22px -24px 0;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--syd-border);
+}
+
+.syd-tab {
+  position: relative;
+  margin-bottom: -1px;
+  padding: 10px 12px 9px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--syd-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+  transition: color 120ms ease, background 120ms ease;
+}
+
+.syd-tab:hover {
+  color: var(--syd-text);
+  background: color-mix(in srgb, var(--syd-text) 4%, transparent);
+}
+
+.syd-tab[aria-selected='true'] {
+  color: var(--syd-text);
+  border-bottom-color: var(--syd-accent);
+}
+
+.syd-tab:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--syd-accent) 45%, transparent);
+  outline-offset: -2px;
+  border-radius: 6px 6px 0 0;
+}
+
+.syd-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
 .syd-form {
   display: flex;
   flex-direction: column;
@@ -261,6 +308,7 @@ export const STYLES = `
 
 @media (max-width: 520px) {
   .syd-card { padding: 18px; }
+  .syd-tabs { margin: -18px -18px 0; padding: 0 18px; }
   .syd-actions .syd-spacer { display: none; }
   .syd-status { margin-left: 0; }
 }

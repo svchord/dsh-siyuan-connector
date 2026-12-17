@@ -6,16 +6,18 @@ import { apply, Config, inject as hostInject, name } from '../src/index.ts'
 
 const DEFAULT_URL = 'http://127.0.0.1:6806/mcp'
 const TEST_ROUTE = '/api/dsh-siyuan-connector/test'
+const DEVTOOLS_TEST_ROUTE = '/api/dsh-siyuan-connector/test-devtools'
 const TOKEN_REF = 'SIYUAN_API_TOKEN'
+const DEVTOOLS_ENTRY = 'C:\\tools\\siyuan-devtools-mcp.js'
 
-/** Fake Host context recording mcpManager registrations, prompt sections, events, and the settings route. */
+/** Fake Host context recording mcpManager registrations, prompt sections, events, and the settings routes. */
 function fakeHost(storedToken) {
   let token = storedToken
   const registered = []
   const sections = []
   const listeners = new Map()
   const injectCalls = []
-  let route
+  const routes = new Map()
   const routeDisposers = []
   const rootDisposers = []
   const probeCalls = []
@@ -30,7 +32,7 @@ function fakeHost(storedToken) {
     connection: {
       fetch: {
         register(options) {
-          route = options
+          routes.set(options.path, options)
           return async () => { routeDisposers.push(options.path) }
         },
       },
@@ -43,7 +45,9 @@ function fakeHost(storedToken) {
   }
   const mcpClientHost = {
     validate(input, path) {
-      if (input.serverName !== 'siyuan-probe') throw new Error(`${path.join('.')}: unexpected server name`)
+      if (input.serverName !== 'siyuan-probe' && input.serverName !== 'siyuan-devtools-probe') {
+        throw new Error(`${path.join('.')}: unexpected server name`)
+      }
       return { ...input, headers: input.headers ?? {}, toolLoading: input.toolLoading ?? 'eager' }
     },
     async probe(config, options) {
@@ -89,8 +93,8 @@ function fakeHost(storedToken) {
     },
   }
   return {
-    ctx, scope, registered, sections, listeners, injectCalls, routeDisposers, rootDisposers, probeCalls,
-    getRoute: () => route,
+    ctx, scope, registered, sections, listeners, injectCalls, routeDisposers, rootDisposers, probeCalls, routes,
+    getRoute: (path = TEST_ROUTE) => routes.get(path),
     setStoredToken(next) { token = next },
     setProbe(handler) { probeHandler = handler },
   }
@@ -98,15 +102,29 @@ function fakeHost(storedToken) {
 
 const settle = () => new Promise((resolve) => { setTimeout(resolve, 0) })
 
-function liveConfig(url, toolLoading = 'on-demand') {
+function liveConfig(url, toolLoading = 'on-demand', options = {}) {
   let currentUrl = url
   let currentLoading = toolLoading
+  let devtoolsEnabled = options.devtoolsEnabled ?? true
+  let devtoolsToolLoading = options.devtoolsToolLoading ?? 'on-demand'
+  let devtoolsEntry = options.devtoolsEntry ?? DEVTOOLS_ENTRY
   return {
-    config: { url: { get: () => currentUrl }, toolLoading: { get: () => currentLoading } },
+    config: {
+      url: { get: () => currentUrl },
+      toolLoading: { get: () => currentLoading },
+      devtoolsEnabled: { get: () => devtoolsEnabled },
+      devtoolsToolLoading: { get: () => devtoolsToolLoading },
+      devtoolsEntry: { get: () => devtoolsEntry },
+    },
     setUrl(next) { currentUrl = next },
     setToolLoading(next) { currentLoading = next },
+    setDevtoolsEnabled(next) { devtoolsEnabled = next },
+    setDevtoolsToolLoading(next) { devtoolsToolLoading = next },
+    setDevtoolsEntry(next) { devtoolsEntry = next },
   }
 }
+
+const registrationsFor = (host, serverName) => host.registered.filter((record) => record.serverName === serverName)
 
 async function postJson(route, body, headers = { 'content-type': 'application/json' }) {
   const request = new Request('http://127.0.0.1/api/dsh-siyuan-connector/test', {
@@ -120,27 +138,42 @@ async function postJson(route, body, headers = { 'content-type': 'application/js
 }
 
 describe('dsh-siyuan-connector host plugin', () => {
-  it('Config exposes volatile URL and tool loading defaults like an official MCP connector', () => {
+  it('Config exposes volatile connection and developer tools defaults like an official MCP connector', () => {
     assert.equal(name, 'siyuan')
     assert.deepEqual(hostInject, ['mcpManager', 'mcpClientHost', 'systemPrompt', 'credentials'])
     assert.equal(Config.dict.url.meta.volatile, true)
     assert.equal(Config.dict.toolLoading.meta.volatile, true)
+    assert.equal(Config.dict.devtoolsEnabled.meta.volatile, true)
+    assert.equal(Config.dict.devtoolsToolLoading.meta.volatile, true)
+    assert.equal(Config.dict.devtoolsEntry.meta.volatile, true)
 
     const defaults = Config({})
     assert.equal(defaults.url.get(), DEFAULT_URL)
     assert.equal(defaults.toolLoading.get(), 'on-demand')
+    assert.equal(defaults.devtoolsEnabled.get(), true)
+    assert.equal(defaults.devtoolsToolLoading.get(), 'on-demand')
+    assert.equal(defaults.devtoolsEntry.get(), '')
 
-    const custom = Config({ url: 'https://notes.example.com/mcp', toolLoading: 'eager' })
+    const custom = Config({
+      url: 'https://notes.example.com/mcp',
+      toolLoading: 'eager',
+      devtoolsEnabled: false,
+      devtoolsToolLoading: 'eager',
+      devtoolsEntry: DEVTOOLS_ENTRY,
+    })
     assert.equal(custom.url.get(), 'https://notes.example.com/mcp')
     assert.equal(custom.toolLoading.get(), 'eager')
+    assert.equal(custom.devtoolsEnabled.get(), false)
+    assert.equal(custom.devtoolsToolLoading.get(), 'eager')
+    assert.equal(custom.devtoolsEntry.get(), DEVTOOLS_ENTRY)
   })
 
-  it('apply registers the SiYuan server without Authorization when no token is stored, plus naming guidance', async () => {
+  it('apply registers the SiYuan and developer tools servers without Authorization when no token is stored, plus naming guidance', async () => {
     const host = fakeHost()
-    apply(host.ctx, Config({}))
+    apply(host.ctx, Config({ devtoolsEntry: DEVTOOLS_ENTRY }))
     await settle()
 
-    assert.equal(host.registered.length, 1)
+    assert.equal(host.registered.length, 2)
     assert.equal(host.registered[0].serverName, 'siyuan')
     assert.deepEqual(host.registered[0].entry, {
       transport: 'streamable-http',
@@ -148,25 +181,48 @@ describe('dsh-siyuan-connector host plugin', () => {
       headers: {},
       toolLoading: 'on-demand',
     })
+    assert.equal(host.registered[1].serverName, 'siyuan-devtools')
+    assert.deepEqual(host.registered[1].entry, {
+      transport: 'stdio',
+      command: process.execPath,
+      args: [DEVTOOLS_ENTRY],
+      env: { SIYUAN_DEVTOOLS_TARGET: 'electron' },
+      toolLoading: 'on-demand',
+    })
 
     assert.equal(host.sections.length, 1)
     assert.equal(host.sections[0].name, 'siyuan')
     assert.equal(host.sections[0].order, 3100)
     assert.match(host.sections[0].text, /mcp__siyuan__\*/)
+    assert.match(host.sections[0].text, /mcp__siyuan-devtools__\*/)
     assert.match(host.sections[0].text, /SiYuan plugin/)
 
     assert.deepEqual(host.injectCalls, [['connection']])
-    const route = host.getRoute()
+    const route = host.getRoute(TEST_ROUTE)
     assert.equal(route.path, TEST_ROUTE)
     assert.deepEqual([...route.methods], ['POST'])
     assert.equal(route.requestBody, 'buffered')
+    const devtoolsRoute = host.getRoute(DEVTOOLS_TEST_ROUTE)
+    assert.equal(devtoolsRoute.path, DEVTOOLS_TEST_ROUTE)
+    assert.deepEqual([...devtoolsRoute.methods], ['POST'])
+    assert.equal(devtoolsRoute.requestBody, 'buffered')
 
     // Unloading the plugin disposes every Host registration and removes both event listeners.
     assert.equal(host.rootDisposers.length, 2)
     for (const dispose of host.rootDisposers) dispose()
     assert.equal(host.registered[0].disposed, true)
+    assert.equal(host.registered[1].disposed, true)
     assert.equal(host.sections[0].disposed, true)
     assert.equal(host.listeners.size, 0)
+  })
+
+  it('devtools registration can be disabled independently of the built-in SiYuan server', async () => {
+    const host = fakeHost()
+    apply(host.ctx, Config({ devtoolsEnabled: false }))
+    await settle()
+
+    assert.equal(host.registered.length, 1)
+    assert.equal(host.registered[0].serverName, 'siyuan')
   })
 
   it('registration failures are logged and retried on the next config update', async () => {
@@ -180,7 +236,7 @@ describe('dsh-siyuan-connector host plugin', () => {
       return register(...args)
     }
 
-    apply(host.ctx, Config({}))
+    apply(host.ctx, Config({ devtoolsEnabled: false }))
     await settle()
     assert.equal(errors.length, 2)
     assert.match(errors[0].message, /failed to register/)
@@ -195,45 +251,53 @@ describe('dsh-siyuan-connector host plugin', () => {
 
   it('apply sends the credential template header when a token is stored and follows token presence changes', async () => {
     const host = fakeHost('stored-token')
-    apply(host.ctx, Config({}))
+    apply(host.ctx, Config({ devtoolsEntry: DEVTOOLS_ENTRY }))
     await settle()
 
-    assert.equal(host.registered.length, 1)
-    assert.deepEqual(host.registered[0].entry.headers, {
+    let siyuanRegistrations = registrationsFor(host, 'siyuan')
+    assert.equal(siyuanRegistrations.length, 1)
+    assert.equal(registrationsFor(host, 'siyuan-devtools').length, 1)
+    assert.deepEqual(siyuanRegistrations[0].entry.headers, {
       Authorization: `Token \${credential:${TOKEN_REF}}`,
     })
 
     // A token rotation keeps the same registration; the manager's template refreshes it.
     host.listeners.get('credentials/reference-updated')(TOKEN_REF)
     await settle()
-    assert.equal(host.registered.length, 1)
+    siyuanRegistrations = registrationsFor(host, 'siyuan')
+    assert.equal(siyuanRegistrations.length, 1)
+    assert.equal(registrationsFor(host, 'siyuan-devtools').length, 1)
 
-    // Removing the stored token re-registers the server without an Authorization header.
+    // Removing the stored token re-registers the built-in server without re-registering developer tools.
     host.setStoredToken(undefined)
     host.listeners.get('credentials/reference-updated')(TOKEN_REF)
     await settle()
-    assert.equal(host.registered.length, 2)
-    assert.equal(host.registered[0].disposed, true)
-    assert.equal(host.registered[1].disposed, false)
-    assert.deepEqual(host.registered[1].entry.headers, {})
+    siyuanRegistrations = registrationsFor(host, 'siyuan')
+    assert.equal(siyuanRegistrations.length, 2)
+    assert.equal(siyuanRegistrations[0].disposed, true)
+    assert.equal(siyuanRegistrations[1].disposed, false)
+    assert.deepEqual(siyuanRegistrations[1].entry.headers, {})
+    assert.equal(registrationsFor(host, 'siyuan-devtools').length, 1)
 
     // Storing a token again switches back to the credential template header.
     host.setStoredToken('new-token')
     host.listeners.get('credentials/reference-updated')(TOKEN_REF)
     await settle()
-    assert.equal(host.registered.length, 3)
-    assert.equal(host.registered[1].disposed, true)
-    assert.deepEqual(host.registered[2].entry.headers, {
+    siyuanRegistrations = registrationsFor(host, 'siyuan')
+    assert.equal(siyuanRegistrations.length, 3)
+    assert.equal(siyuanRegistrations[1].disposed, true)
+    assert.deepEqual(siyuanRegistrations[2].entry.headers, {
       Authorization: `Token \${credential:${TOKEN_REF}}`,
     })
+    assert.equal(registrationsFor(host, 'siyuan-devtools').length, 1)
 
     // Unrelated credential references are ignored.
     host.listeners.get('credentials/reference-updated')('OTHER_TOKEN')
     await settle()
-    assert.equal(host.registered.length, 3)
+    assert.equal(registrationsFor(host, 'siyuan').length, 3)
   })
 
-  it('volatile config updates re-register the server with the new URL and tool loading', async () => {
+  it('volatile config updates re-register both servers with the new URLs and tool loading', async () => {
     const host = fakeHost('stored-token')
     const live = liveConfig(DEFAULT_URL)
     apply(host.ctx, live.config)
@@ -241,25 +305,49 @@ describe('dsh-siyuan-connector host plugin', () => {
 
     live.setUrl('https://notes.example.com/mcp')
     live.setToolLoading('eager')
+    live.setDevtoolsToolLoading('eager')
+    live.setDevtoolsEntry('C:\\tools\\siyuan-devtools-v2.js')
+    live.setDevtoolsEnabled(true)
     host.listeners.get('loader/volatile-update')()
     await settle()
 
-    assert.equal(host.registered.length, 2)
-    assert.equal(host.registered[0].disposed, true)
-    assert.equal(host.registered[1].disposed, false)
-    assert.deepEqual(host.registered[1].entry, {
+    const siyuanRegistrations = registrationsFor(host, 'siyuan')
+    assert.equal(siyuanRegistrations.length, 2)
+    assert.equal(siyuanRegistrations[0].disposed, true)
+    assert.equal(siyuanRegistrations[1].disposed, false)
+    assert.deepEqual(siyuanRegistrations[1].entry, {
       transport: 'streamable-http',
       url: 'https://notes.example.com/mcp',
       headers: { Authorization: `Token \${credential:${TOKEN_REF}}` },
       toolLoading: 'eager',
     })
+
+    const devtoolsRegistrations = registrationsFor(host, 'siyuan-devtools')
+    assert.equal(devtoolsRegistrations.length, 2)
+    assert.equal(devtoolsRegistrations[0].disposed, true)
+    assert.equal(devtoolsRegistrations[1].disposed, false)
+    assert.deepEqual(devtoolsRegistrations[1].entry, {
+      transport: 'stdio',
+      command: process.execPath,
+      args: ['C:\\tools\\siyuan-devtools-v2.js'],
+      env: { SIYUAN_DEVTOOLS_TARGET: 'electron' },
+      toolLoading: 'eager',
+    })
+
+    // Disabling developer tools disposes its registration without touching the built-in server.
+    live.setDevtoolsEnabled(false)
+    host.listeners.get('loader/volatile-update')()
+    await settle()
+    assert.equal(devtoolsRegistrations[1].disposed, true)
+    assert.equal(registrationsFor(host, 'siyuan-devtools').length, 2)
+    assert.equal(registrationsFor(host, 'siyuan').length, 3)
   })
 
   it('the test route refuses malformed requests and reports validation errors without touching the network', async () => {
     const host = fakeHost()
-    apply(host.ctx, Config({}))
+    apply(host.ctx, Config({ devtoolsEnabled: false }))
     await settle()
-    const route = host.getRoute()
+    const route = host.getRoute(TEST_ROUTE)
 
     const plain = await postJson(route, { url: DEFAULT_URL, token: 'abc' }, { 'content-type': 'text/plain' })
     assert.equal(plain.response.status, 415)
@@ -294,11 +382,77 @@ describe('dsh-siyuan-connector host plugin', () => {
     assert.equal(host.probeCalls[0].options.maxPages, 64)
   })
 
+  it('the developer tools test route refuses malformed requests, validates draft entries, and probes the stdio MCP server', async () => {
+    const host = fakeHost()
+    apply(host.ctx, Config({ devtoolsEntry: DEVTOOLS_ENTRY }))
+    await settle()
+    const route = host.getRoute(DEVTOOLS_TEST_ROUTE)
+
+    const plain = await postJson(route, { entry: DEVTOOLS_ENTRY }, { 'content-type': 'text/plain' })
+    assert.equal(plain.response.status, 415)
+    const broken = await postJson(route, '{nope')
+    assert.equal(broken.response.status, 400)
+    const shape = await postJson(route, { entry: 42 })
+    assert.equal(shape.response.status, 400)
+
+    const missing = await postJson(route, { entry: DEVTOOLS_ENTRY })
+    assert.equal(missing.response.status, 200)
+    assert.equal(missing.json.ok, false)
+    assert.equal(missing.json.error.code, 'invalidEntry')
+    assert.equal(host.probeCalls.length, 0)
+
+    const existingEntry = process.execPath
+    host.setProbe(() => ({
+      ok: true,
+      serverInfo: { name: 'siyuan-devtools', version: '0.4.0' },
+      toolNames: ['take_snapshot', 'click_by_uid', 'run_script'],
+      truncated: false,
+      durationMs: 20,
+      closeConfirmed: true,
+    }))
+    const success = await postJson(route, { entry: `  ${existingEntry}  ` })
+    assert.equal(success.response.status, 200)
+    assert.equal(success.json.ok, true)
+    assert.deepEqual(success.json.value, { version: '0.4.0', toolCount: 3 })
+    const probe = host.probeCalls.at(-1)
+    assert.equal(probe.config.serverName, 'siyuan-devtools-probe')
+    assert.equal(probe.config.transport, 'stdio')
+    assert.equal(probe.config.command, process.execPath)
+    assert.deepEqual(probe.config.args, [existingEntry])
+    assert.deepEqual(probe.config.env, { SIYUAN_DEVTOOLS_TARGET: 'electron' })
+    assert.equal(probe.config.toolLoading, 'on-demand')
+    assert.equal(probe.options.timeoutMs, 15_000)
+    assert.equal(probe.options.maxToolNames, 4096)
+    assert.equal(probe.options.maxPages, 64)
+
+    host.setProbe(() => ({
+      ok: true,
+      toolNames: [],
+      truncated: false,
+      durationMs: 5,
+      closeConfirmed: true,
+    }))
+    const empty = await postJson(route, { entry: existingEntry })
+    assert.equal(empty.json.ok, false)
+    assert.equal(empty.json.error.code, 'devtoolsNoTools')
+
+    host.setProbe(() => ({
+      ok: false,
+      stage: 'connect',
+      message: 'spawn ENOENT',
+      durationMs: 5,
+      closeConfirmed: true,
+    }))
+    const failed = await postJson(route, { entry: existingEntry })
+    assert.equal(failed.json.ok, false)
+    assert.equal(failed.json.error.code, 'devtoolsFailed')
+  })
+
   it('the test route uses the official MCP client host probe and maps its outcomes', async () => {
     const host = fakeHost()
-    apply(host.ctx, Config({}))
+    apply(host.ctx, Config({ devtoolsEnabled: false }))
     await settle()
-    const route = host.getRoute()
+    const route = host.getRoute(TEST_ROUTE)
 
     host.setProbe(() => ({
       ok: true,
@@ -358,9 +512,9 @@ describe('dsh-siyuan-connector host plugin', () => {
 
   it('the test route reuses the saved token only for the saved endpoint, unless removal is requested', async () => {
     const host = fakeHost('stored-token')
-    apply(host.ctx, Config({}))
+    apply(host.ctx, Config({ devtoolsEnabled: false }))
     await settle()
-    const route = host.getRoute()
+    const route = host.getRoute(TEST_ROUTE)
 
     const changed = await postJson(route, { url: 'https://notes.example.com/mcp', token: '' })
     assert.equal(changed.json.ok, false)
@@ -485,8 +639,11 @@ describe('dsh-siyuan-connector host plugin', () => {
     assert.equal(registeredDictionaries.length, 8)
     assert.equal(registeredDictionaries.find((entry) => entry.locale === 'zh').namespace, 'siyuanConnection')
     assert.equal(registeredDictionaries.find((entry) => entry.locale === 'zh').dictionary.title, '思源连接')
+    assert.equal(registeredDictionaries.find((entry) => entry.locale === 'zh').dictionary.tabDevtools, '开发工具')
     assert.equal(registeredDictionaries.find((entry) => entry.locale === 'en').dictionary.title, 'SiYuan connection')
+    assert.equal(registeredDictionaries.find((entry) => entry.locale === 'en').dictionary.tabDevtools, 'Developer tools')
     assert.ok(styles[0].textContent.includes('.syd-card'))
+    assert.ok(styles[0].textContent.includes('.syd-tab'))
 
     assert.equal(registeredSlots.length, 1)
     const slot = registeredSlots[0]
@@ -498,35 +655,38 @@ describe('dsh-siyuan-connector host plugin', () => {
     const { controller } = slot.options.inject()
     await new Promise((resolve) => setTimeout(resolve, 0))
     assert.equal(controller.getSnapshot().phase, 'ready')
-    assert.equal(controller.getSnapshot().tokenConfigured, false)
+    assert.equal(controller.getSnapshot().connection.tokenConfigured, false)
+    assert.equal(controller.getSnapshot().connection.feedback, null)
+    assert.equal(controller.getSnapshot().devtools.feedback, null)
 
     // No stored token: the draft is valid and the Host route is asked to probe without Authorization.
-    await controller.test()
+    await controller.testConnection()
     assert.equal(fetchCalls.length, 1)
     assert.equal(fetchCalls[0].url, './api/dsh-siyuan-connector/test')
     assert.deepEqual(JSON.parse(fetchCalls[0].init.body), { url: DEFAULT_URL, token: '', removeToken: false })
-    assert.equal(controller.getSnapshot().feedback.key, 'connected')
+    assert.equal(controller.getSnapshot().connection.feedback.key, 'connected')
 
     controller.setUrl('https://notes.example.com/mcp')
     controller.setToken('new-token-123')
-    await controller.save()
+    await controller.saveConnection()
     assert.deepEqual(JSON.parse(JSON.stringify(mutations)), [{
       ops: [{ op: 'set', path: ['url'], value: 'https://notes.example.com/mcp' }],
     }])
     assert.deepEqual(JSON.parse(JSON.stringify(credentialWrites)), [{ kind: 'set', ref: TOKEN_REF, value: 'new-token-123' }])
-    assert.equal(controller.getSnapshot().feedback.key, 'saved')
-    assert.equal(controller.getSnapshot().draftUrl, 'https://notes.example.com/mcp')
+    assert.equal(controller.getSnapshot().connection.feedback.key, 'saved')
+    assert.equal(controller.getSnapshot().connection.draftUrl, 'https://notes.example.com/mcp')
+    assert.equal(controller.getSnapshot().devtools.feedback, null)
 
-    await controller.test()
+    await controller.testConnection()
     assert.equal(fetchCalls.length, 2)
     assert.equal(fetchCalls[1].url, './api/dsh-siyuan-connector/test')
     assert.deepEqual(JSON.parse(fetchCalls[1].init.body), { url: 'https://notes.example.com/mcp', token: '', removeToken: false })
-    assert.equal(controller.getSnapshot().feedback.key, 'connected')
-    assert.deepEqual(JSON.parse(JSON.stringify(controller.getSnapshot().feedback.params)), { count: 3 })
+    assert.equal(controller.getSnapshot().connection.feedback.key, 'connected')
+    assert.deepEqual(JSON.parse(JSON.stringify(controller.getSnapshot().connection.feedback.params)), { count: 3 })
 
     // Pending removal is still testable: the Host skips the saved token.
     controller.setRemoveToken(true)
-    await controller.test()
+    await controller.testConnection()
     assert.equal(fetchCalls.length, 3)
     assert.deepEqual(JSON.parse(fetchCalls[2].init.body), { url: 'https://notes.example.com/mcp', token: '', removeToken: true })
 
@@ -539,11 +699,11 @@ describe('dsh-siyuan-connector host plugin', () => {
         json: async () => ({ ok: false, error: { code: 'futureErrorCode', message: 'Boom' } }),
       }
     }
-    await controller.test()
-    assert.equal(controller.getSnapshot().feedback.key, 'unavailable')
+    await controller.testConnection()
+    assert.equal(controller.getSnapshot().connection.feedback.key, 'unavailable')
 
     // A failed credential write must roll back the config write instead of leaving a half-applied save.
-    controller.discard()
+    controller.discardConnection()
     const credentialApi = ctx.remote.credentials
     const originalSet = credentialApi.set
     credentialApi.set = async (ref, value) => {
@@ -553,11 +713,11 @@ describe('dsh-siyuan-connector host plugin', () => {
     const mutationsBeforeSetFailure = mutations.length
     controller.setUrl('https://rollback.example.com/mcp')
     controller.setToken('replacement-token')
-    await controller.save()
-    assert.equal(controller.getSnapshot().feedback.key, 'saveFailed')
+    await controller.saveConnection()
+    assert.equal(controller.getSnapshot().connection.feedback.key, 'saveFailed')
     assert.equal(controller.getSnapshot().saved.url, 'https://notes.example.com/mcp')
-    assert.equal(controller.getSnapshot().draftUrl, 'https://rollback.example.com/mcp')
-    assert.equal(controller.getSnapshot().tokenInput, 'replacement-token')
+    assert.equal(controller.getSnapshot().connection.draftUrl, 'https://rollback.example.com/mcp')
+    assert.equal(controller.getSnapshot().connection.tokenInput, 'replacement-token')
     assert.equal(scopeState.value.url, 'https://notes.example.com/mcp')
     assert.deepEqual(JSON.parse(JSON.stringify(mutations.slice(mutationsBeforeSetFailure).map((entry) => entry.ops))), [
       [{ op: 'set', path: ['url'], value: 'https://rollback.example.com/mcp' }],
@@ -566,7 +726,7 @@ describe('dsh-siyuan-connector host plugin', () => {
     credentialApi.set = originalSet
 
     // A refused token removal also rolls back the config and keeps the removal checkbox staged for retry.
-    controller.discard()
+    controller.discardConnection()
     const originalUnset = credentialApi.unset
     credentialApi.unset = async (ref) => {
       credentialWrites.push({ kind: 'unset', ref })
@@ -574,13 +734,92 @@ describe('dsh-siyuan-connector host plugin', () => {
     }
     controller.setUrl('https://rollback-remove.example.com/mcp')
     controller.setRemoveToken(true)
-    await controller.save()
-    assert.equal(controller.getSnapshot().feedback.key, 'saveFailed')
+    await controller.saveConnection()
+    assert.equal(controller.getSnapshot().connection.feedback.key, 'saveFailed')
     assert.equal(controller.getSnapshot().saved.url, 'https://notes.example.com/mcp')
-    assert.equal(controller.getSnapshot().draftUrl, 'https://rollback-remove.example.com/mcp')
-    assert.equal(controller.getSnapshot().removeToken, true)
+    assert.equal(controller.getSnapshot().connection.draftUrl, 'https://rollback-remove.example.com/mcp')
+    assert.equal(controller.getSnapshot().connection.removeToken, true)
     assert.equal(scopeState.value.url, 'https://notes.example.com/mcp')
     credentialApi.unset = originalUnset
+
+    // Developer tools tab fields are saved independently, with the entry path trimmed and dedicated feedback.
+    controller.discardConnection()
+    const mutationsBeforeDevtools = mutations.length
+    controller.setDevtoolsEnabled(false)
+    controller.setDevtoolsToolLoading('eager')
+    controller.setDevtoolsEntry('  C:\\tools\\siyuan-devtools-mcp.js  ')
+    await controller.saveDevtools()
+    assert.equal(controller.getSnapshot().devtools.feedback.key, 'devtoolsSaved')
+    assert.equal(controller.getSnapshot().connection.feedback, null)
+    assert.deepEqual(JSON.parse(JSON.stringify(mutations.slice(mutationsBeforeDevtools).map((entry) => entry.ops))), [[
+      { op: 'set', path: ['devtoolsEnabled'], value: false },
+      { op: 'set', path: ['devtoolsToolLoading'], value: 'eager' },
+      { op: 'set', path: ['devtoolsEntry'], value: 'C:\\tools\\siyuan-devtools-mcp.js' },
+    ]])
+    assert.equal(controller.getSnapshot().saved.devtoolsEnabled, false)
+    assert.equal(controller.getSnapshot().saved.devtoolsToolLoading, 'eager')
+    assert.equal(controller.getSnapshot().devtools.draftEntry, 'C:\\tools\\siyuan-devtools-mcp.js')
+    assert.deepEqual({
+      devtoolsEnabled: scopeState.value.devtoolsEnabled,
+      devtoolsToolLoading: scopeState.value.devtoolsToolLoading,
+      devtoolsEntry: scopeState.value.devtoolsEntry,
+    }, {
+      devtoolsEnabled: false,
+      devtoolsToolLoading: 'eager',
+      devtoolsEntry: 'C:\\tools\\siyuan-devtools-mcp.js',
+    })
+
+    // An invalid connection draft must not pollute the developer tools tab, and saving devtools must not
+    // validate, mutate, or emit feedback for the connection draft.
+    const connectionScopeBeforeDevtoolsSave = scopeState.value.url
+    controller.setUrl('ftp://invalid.example/mcp')
+    await controller.saveConnection()
+    assert.equal(controller.getSnapshot().connection.feedback.key, 'invalidURL')
+    const mutationsBeforeDecoupledDevtoolsSave = mutations.length
+    controller.setDevtoolsEnabled(true)
+    await controller.saveDevtools()
+    assert.equal(controller.getSnapshot().devtools.feedback.key, 'devtoolsSaved')
+    assert.equal(controller.getSnapshot().connection.feedback.key, 'invalidURL')
+    assert.equal(controller.getSnapshot().connection.draftUrl, 'ftp://invalid.example/mcp')
+    assert.equal(controller.getSnapshot().saved.url, connectionScopeBeforeDevtoolsSave)
+    assert.equal(scopeState.value.url, connectionScopeBeforeDevtoolsSave)
+    assert.deepEqual(JSON.parse(JSON.stringify(mutations.slice(mutationsBeforeDecoupledDevtoolsSave).map((entry) => entry.ops))), [[
+      { op: 'set', path: ['devtoolsEnabled'], value: true },
+    ]])
+
+    // Developer tools tab: test probes the draft entry through the devtools test route, leaving connection
+    // feedback and draft values untouched.
+    sandbox.fetch = async (url, init) => {
+      fetchCalls.push({ url, init })
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, value: { version: '0.4.0', toolCount: 18 } }),
+      }
+    }
+    controller.setDevtoolsEntry('  C:\\tools\\siyuan-devtools-v2.js  ')
+    await controller.testDevtools()
+    assert.equal(fetchCalls.at(-1).url, './api/dsh-siyuan-connector/test-devtools')
+    assert.deepEqual(JSON.parse(fetchCalls.at(-1).init.body), { entry: 'C:\\tools\\siyuan-devtools-v2.js' })
+    assert.equal(controller.getSnapshot().devtools.feedback.key, 'devtoolsConnected')
+    assert.deepEqual(JSON.parse(JSON.stringify(controller.getSnapshot().devtools.feedback.params)), { count: 18 })
+    assert.equal(controller.getSnapshot().connection.feedback.key, 'invalidURL')
+    assert.equal(controller.getSnapshot().connection.draftUrl, 'ftp://invalid.example/mcp')
+
+    // Transport failures and wrong-family error codes on the devtools route use devtools-specific messages.
+    sandbox.fetch = async () => { throw new Error('network down') }
+    await controller.testDevtools()
+    assert.equal(controller.getSnapshot().devtools.feedback.key, 'devtoolsUnreachable')
+    sandbox.fetch = async (url, init) => {
+      fetchCalls.push({ url, init })
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: false, error: { code: 'invalidURL', message: 'wrong family' } }),
+      }
+    }
+    await controller.testDevtools()
+    assert.equal(controller.getSnapshot().devtools.feedback.key, 'devtoolsUnavailable')
 
     for (const dispose of disposers) dispose()
   })

@@ -8,7 +8,17 @@ import type { CredentialRef } from '@deepseek-ai/dsh-credentials/types'
 import type { McpClientHost } from '@deepseek-ai/dsh-mcp-client'
 import type { Volatile } from '@deepseek-ai/cordis'
 import { normalizeToken, parseEndpoint, SiYuanError, testConnection } from './siyuan.ts'
-import { MAX_TOKEN_LENGTH, MAX_URL_LENGTH, TEST_ROUTE, TOKEN_REF, type TestResponse } from './shared.ts'
+import { testDevtoolsConnection } from './devtools.ts'
+import {
+  DEVTOOLS_TEST_ROUTE,
+  MAX_TOKEN_LENGTH,
+  MAX_URL_LENGTH,
+  TEST_ROUTE,
+  TOKEN_REF,
+  isConnectionErrorCode,
+  isDevtoolsErrorCode,
+  type TestResponse,
+} from './shared.ts'
 
 /** Structural face of the live plugin config needed to compare the saved endpoint. */
 interface RouteConfig {
@@ -21,12 +31,22 @@ interface TestDraft {
   removeToken?: boolean
 }
 
+interface DevtoolsTestDraft {
+  entry: string
+}
+
 function isTestDraft(value: unknown): value is TestDraft {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   const record = value as Record<string, unknown>
   return typeof record.url === 'string' && record.url.length <= MAX_URL_LENGTH
     && typeof record.token === 'string' && record.token.length <= MAX_TOKEN_LENGTH
     && (record.removeToken === undefined || typeof record.removeToken === 'boolean')
+}
+
+function isDevtoolsTestDraft(value: unknown): value is DevtoolsTestDraft {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const record = value as Record<string, unknown>
+  return typeof record.entry === 'string' && record.entry.length <= MAX_URL_LENGTH
 }
 
 function reply(result: TestResponse): Response {
@@ -101,9 +121,51 @@ export function registerTestRoute(
       } catch (error) {
         return reply({
           ok: false,
-          error: error instanceof SiYuanError
+          error: error instanceof SiYuanError && isConnectionErrorCode(error.code)
             ? { code: error.code, message: error.message }
             : { code: 'unavailable', message: 'Could not test the SiYuan connection.' },
+        })
+      }
+    },
+  })
+  return () => { void dispose() }
+}
+
+/**
+ * Register the `POST /api/dsh-siyuan-connector/test-devtools` route backing the developer tools tab's test action.
+ * @param connection - connection service owning the fetch route.
+ * @param host - shared MCP client host used for probing the draft stdio server.
+ * @returns the route registration disposer.
+ */
+export function registerDevtoolsTestRoute(
+  connection: Pick<HostConnectionHandle, 'fetch'>,
+  host: Pick<McpClientHost, 'validate' | 'probe'>,
+): () => void {
+  const dispose = connection.fetch.register({
+    path: DEVTOOLS_TEST_ROUTE,
+    methods: ['POST'],
+    requestBody: 'buffered',
+    async fetch(request) {
+      if (request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json') {
+        return new Response(null, { status: 415 })
+      }
+      let body: unknown
+      try {
+        body = await request.json()
+      } catch {
+        return new Response(null, { status: 400 })
+      }
+      if (!isDevtoolsTestDraft(body)) return new Response(null, { status: 400 })
+
+      try {
+        const value = await testDevtoolsConnection(host, { entry: body.entry, signal: request.signal })
+        return reply({ ok: true, value })
+      } catch (error) {
+        return reply({
+          ok: false,
+          error: error instanceof SiYuanError && isDevtoolsErrorCode(error.code)
+            ? { code: error.code, message: error.message }
+            : { code: 'devtoolsFailed', message: 'Could not test the developer tools MCP connection.' },
         })
       }
     },

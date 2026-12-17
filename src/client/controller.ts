@@ -1,15 +1,21 @@
 /**
- * Settings page controller: owns the staged draft, saves it to the volatile config namespace plus the credential
- * store, and drives the Host connection test. React reads snapshots through `useSyncExternalStore`.
+ * Settings page controller: owns the staged drafts for the two independent settings tabs (SiYuan connection and
+ * developer tools MCP), saves each tab to its own slice of the volatile config namespace plus the credential store
+ * for the connection tab, and drives the matching Host test route. React reads snapshots through
+ * `useSyncExternalStore`.
  */
 import {
   DEFAULT_URL,
+  DEVTOOLS_TEST_ROUTE,
   SERVER_NAME,
   TEST_ROUTE,
   TOKEN_REF,
-  isSiYuanErrorCode,
+  isConnectionErrorCode,
+  isDevtoolsErrorCode,
   normalizeTokenValue,
   parseEndpointUrl,
+  type ConnectionErrorCode,
+  type DevtoolsErrorCode,
   type SiYuanErrorCode,
   type TestResponse,
   type ToolLoading,
@@ -24,27 +30,32 @@ export const SETTINGS_NAMESPACE = SERVER_NAME
 export interface SettingsValues {
   url: string
   toolLoading: ToolLoading
+  devtoolsEnabled: boolean
+  devtoolsToolLoading: ToolLoading
+  devtoolsEntry: string
 }
 
-/** Inline feedback rendered under the form fields. */
+/** Inline feedback rendered inside one tab panel. */
 export interface Feedback {
   tone: 'success' | 'error'
   key: MessageKey
   params?: Record<string, string | number>
 }
 
-/** What one test request sends to the Host route. */
+/** What one connection test request sends to the Host route. */
 export interface TestDraft {
   url: string
   token: string
   removeToken: boolean
 }
 
-/** Immutable snapshot rendered by the settings card. */
-export interface SettingsState {
-  phase: 'loading' | 'ready' | 'unavailable'
-  writable: boolean
-  saved: SettingsValues
+/** What one developer tools test request sends to the Host route. */
+export interface DevtoolsTestDraft {
+  entry: string
+}
+
+/** Independent state of the SiYuan connection tab. */
+export interface ConnectionState {
   draftUrl: string
   draftToolLoading: ToolLoading
   tokenInput: string
@@ -53,6 +64,24 @@ export interface SettingsState {
   tokenWritable: boolean
   busy: 'saving' | 'testing' | null
   feedback: Feedback | null
+}
+
+/** Independent state of the developer tools tab. */
+export interface DevtoolsState {
+  draftEnabled: boolean
+  draftToolLoading: ToolLoading
+  draftEntry: string
+  busy: 'saving' | 'testing' | null
+  feedback: Feedback | null
+}
+
+/** Immutable snapshot rendered by the settings card. */
+export interface SettingsState {
+  phase: 'loading' | 'ready' | 'unavailable'
+  writable: boolean
+  saved: SettingsValues
+  connection: ConnectionState
+  devtools: DevtoolsState
 }
 
 /**
@@ -77,32 +106,53 @@ function decodeSettings(snapshot: ConfigSnapshot): SettingsValues {
   const value = isRecord(snapshot.value) ? snapshot.value : {}
   const url = typeof value.url === 'string' && value.url.trim() !== '' ? value.url : DEFAULT_URL
   const toolLoading: ToolLoading = value.toolLoading === 'eager' ? 'eager' : 'on-demand'
-  return { url, toolLoading }
+  const devtoolsEnabled = value.devtoolsEnabled !== false
+  const devtoolsToolLoading: ToolLoading = value.devtoolsToolLoading === 'eager' ? 'eager' : 'on-demand'
+  const devtoolsEntry = typeof value.devtoolsEntry === 'string' ? value.devtoolsEntry : ''
+  return { url, toolLoading, devtoolsEnabled, devtoolsToolLoading, devtoolsEntry }
 }
 
 /**
- * Whether the settings form holds changes not yet committed to the Host.
+ * Whether the connection tab holds changes not yet committed to the Host.
  * @param state - current controller snapshot.
- * @returns true when a save would write something.
+ * @returns true when saving the connection tab would write something.
  */
-export function isDirty(state: SettingsState): boolean {
-  const url = normalizeUrl(state.draftUrl) ?? state.draftUrl.trim()
-  const savedUrl = normalizeUrl(state.saved.url) ?? state.saved.url
-  if (url !== savedUrl || state.draftToolLoading !== state.saved.toolLoading) return true
-  if (state.removeToken) return state.tokenConfigured
-  return state.tokenInput.trim() !== ''
+export function isConnectionDirty(state: SettingsState): boolean {
+  const { connection, saved } = state
+  const url = normalizeUrl(connection.draftUrl) ?? connection.draftUrl.trim()
+  const savedUrl = normalizeUrl(saved.url) ?? saved.url
+  if (url !== savedUrl || connection.draftToolLoading !== saved.toolLoading) return true
+  if (connection.removeToken) return connection.tokenConfigured
+  return connection.tokenInput.trim() !== ''
 }
 
 /**
- * Ask the Host plugin to probe SiYuan with this draft.
- * @param draft - endpoint, optional replacement token (blank keeps the saved token), and pending removal flag.
- * @param signal - abort signal owned by the controller.
- * @returns the Host reply.
+ * Whether the developer tools tab holds changes not yet committed to the Host.
+ * @param state - current controller snapshot.
+ * @returns true when saving the developer tools tab would write something.
  */
-export async function callTestRoute(draft: TestDraft, signal: AbortSignal): Promise<TestResponse> {
+export function isDevtoolsDirty(state: SettingsState): boolean {
+  const { devtools, saved } = state
+  return devtools.draftEnabled !== saved.devtoolsEnabled
+    || devtools.draftToolLoading !== saved.devtoolsToolLoading
+    || devtools.draftEntry.trim() !== saved.devtoolsEntry.trim()
+}
+
+interface RouteCodec<TCode extends SiYuanErrorCode> {
+  isCode(value: unknown): value is TCode
+  unreachable: TCode
+  unavailable: TCode
+}
+
+async function postJsonRoute<TDraft extends object, TCode extends SiYuanErrorCode>(
+  path: string,
+  draft: TDraft,
+  signal: AbortSignal,
+  codec: RouteCodec<TCode>,
+): Promise<TestResponse<TCode>> {
   let response: Response
   try {
-    response = await fetch(`.${TEST_ROUTE}`, {
+    response = await fetch(`.${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(draft),
@@ -110,14 +160,14 @@ export async function callTestRoute(draft: TestDraft, signal: AbortSignal): Prom
     })
   } catch (error) {
     if (signal.aborted) throw error
-    return { ok: false, error: { code: 'unreachable', message: 'Could not reach the Host plugin route.' } }
+    return { ok: false, error: { code: codec.unreachable, message: 'Could not reach the Host plugin route.' } }
   }
   if (!response.ok) {
-    return { ok: false, error: { code: 'unavailable', message: `Host route answered ${String(response.status)}.` } }
+    return { ok: false, error: { code: codec.unavailable, message: `Host route answered ${String(response.status)}.` } }
   }
   const body: unknown = await response.json().catch(() => undefined)
   if (!isRecord(body) || typeof body.ok !== 'boolean') {
-    return { ok: false, error: { code: 'unavailable', message: 'Invalid reply from the Host plugin route.' } }
+    return { ok: false, error: { code: codec.unavailable, message: 'Invalid reply from the Host plugin route.' } }
   }
   if (body.ok) {
     const value = isRecord(body.value) ? body.value : {}
@@ -126,12 +176,43 @@ export async function callTestRoute(draft: TestDraft, signal: AbortSignal): Prom
     return { ok: true, value: version === undefined ? { toolCount } : { version, toolCount } }
   }
   const error = isRecord(body.error) ? body.error : {}
-  const code: SiYuanErrorCode = isSiYuanErrorCode(error.code) ? error.code : 'unavailable'
+  const code: TCode = codec.isCode(error.code) ? error.code : codec.unavailable
   const message = typeof error.message === 'string' ? error.message : 'Connection test failed.'
   return { ok: false, error: { code, message } }
 }
 
-/** Reactive settings controller for the SiYuan connection card. */
+/**
+ * Ask the Host plugin to probe SiYuan with this draft.
+ * @param draft - endpoint, optional replacement token (blank keeps the saved token), and pending removal flag.
+ * @param signal - abort signal owned by the controller.
+ * @returns the Host reply, using only SiYuan connection error codes.
+ */
+export function callTestRoute(draft: TestDraft, signal: AbortSignal): Promise<TestResponse<ConnectionErrorCode>> {
+  return postJsonRoute(TEST_ROUTE, draft, signal, {
+    isCode: isConnectionErrorCode,
+    unreachable: 'unreachable',
+    unavailable: 'unavailable',
+  })
+}
+
+/**
+ * Ask the Host plugin to probe the developer tools stdio MCP server with this draft entry.
+ * @param draft - optional entry path override.
+ * @param signal - abort signal owned by the controller.
+ * @returns the Host reply, using only developer tools error codes.
+ */
+export function callDevtoolsTestRoute(
+  draft: DevtoolsTestDraft,
+  signal: AbortSignal,
+): Promise<TestResponse<DevtoolsErrorCode>> {
+  return postJsonRoute(DEVTOOLS_TEST_ROUTE, draft, signal, {
+    isCode: isDevtoolsErrorCode,
+    unreachable: 'devtoolsUnreachable',
+    unavailable: 'devtoolsUnavailable',
+  })
+}
+
+/** Reactive settings controller for the two-tab settings card. */
 export class SettingsController {
   private readonly scope: SettingsClientContext['configForms']
   private readonly remote: SettingsClientContext['remote']
@@ -141,19 +222,35 @@ export class SettingsController {
   private state: SettingsState = {
     phase: 'loading',
     writable: false,
-    saved: { url: DEFAULT_URL, toolLoading: 'on-demand' },
-    draftUrl: DEFAULT_URL,
-    draftToolLoading: 'on-demand',
-    tokenInput: '',
-    removeToken: false,
-    tokenConfigured: false,
-    tokenWritable: false,
-    busy: null,
-    feedback: null,
+    saved: {
+      url: DEFAULT_URL,
+      toolLoading: 'on-demand',
+      devtoolsEnabled: true,
+      devtoolsToolLoading: 'on-demand',
+      devtoolsEntry: '',
+    },
+    connection: {
+      draftUrl: DEFAULT_URL,
+      draftToolLoading: 'on-demand',
+      tokenInput: '',
+      removeToken: false,
+      tokenConfigured: false,
+      tokenWritable: false,
+      busy: null,
+      feedback: null,
+    },
+    devtools: {
+      draftEnabled: true,
+      draftToolLoading: 'on-demand',
+      draftEntry: '',
+      busy: null,
+      feedback: null,
+    },
   }
   private disposed = false
   private credentialRead = 0
-  private abort: AbortController | null = null
+  private connectionAbort: AbortController | null = null
+  private devtoolsAbort: AbortController | null = null
 
   /**
    * @param ctx - browser plugin context carrying the settings and credential services.
@@ -191,27 +288,46 @@ export class SettingsController {
 
   /** Stage a new MCP URL. */
   setUrl = (draftUrl: string): void => {
-    this.setState({ draftUrl, feedback: null })
+    this.patchConnection({ draftUrl, feedback: null })
   }
 
   /** Stage a new tool loading mode. */
   setToolLoading = (draftToolLoading: ToolLoading): void => {
-    this.setState({ draftToolLoading, feedback: null })
+    this.patchConnection({ draftToolLoading, feedback: null })
   }
 
   /** Stage a replacement API token; typing clears a pending removal. */
   setToken = (tokenInput: string): void => {
-    this.setState({ tokenInput, removeToken: false, feedback: null })
+    this.patchConnection({ tokenInput, removeToken: false, feedback: null })
   }
 
   /** Stage or cancel removal of the saved token; removal wins over any typed token. */
   setRemoveToken = (removeToken: boolean): void => {
-    this.setState({ removeToken, tokenInput: removeToken ? '' : this.state.tokenInput, feedback: null })
+    this.patchConnection({
+      removeToken,
+      tokenInput: removeToken ? '' : this.state.connection.tokenInput,
+      feedback: null,
+    })
   }
 
-  /** Drop staged edits and return to the committed values. */
-  discard = (): void => {
-    this.setState({
+  /** Stage whether the developer tools MCP server is registered. */
+  setDevtoolsEnabled = (draftEnabled: boolean): void => {
+    this.patchDevtools({ draftEnabled, feedback: null })
+  }
+
+  /** Stage the developer tools tool loading mode. */
+  setDevtoolsToolLoading = (draftToolLoading: ToolLoading): void => {
+    this.patchDevtools({ draftToolLoading, feedback: null })
+  }
+
+  /** Stage an optional absolute path to the developer tools MCP entry. */
+  setDevtoolsEntry = (draftEntry: string): void => {
+    this.patchDevtools({ draftEntry, feedback: null })
+  }
+
+  /** Drop staged connection edits and connection feedback. */
+  discardConnection = (): void => {
+    this.patchConnection({
       draftUrl: this.state.saved.url,
       draftToolLoading: this.state.saved.toolLoading,
       tokenInput: '',
@@ -220,53 +336,94 @@ export class SettingsController {
     })
   }
 
-  /** Probe the staged connection through the Host test route. */
-  test = async (): Promise<void> => {
-    if (this.state.busy !== null || this.disposed) return
-    const validated = this.validateDrafts()
+  /** Drop staged developer tools edits and developer tools feedback. */
+  discardDevtools = (): void => {
+    this.patchDevtools({
+      draftEnabled: this.state.saved.devtoolsEnabled,
+      draftToolLoading: this.state.saved.devtoolsToolLoading,
+      draftEntry: this.state.saved.devtoolsEntry,
+      feedback: null,
+    })
+  }
+
+  /** Probe the staged SiYuan connection through the connection test route. */
+  testConnection = async (): Promise<void> => {
+    if (this.state.connection.busy !== null || this.disposed) return
+    const validated = this.validateConnectionDrafts()
     if ('error' in validated) {
-      this.setState({ feedback: validated.error })
+      this.patchConnection({ feedback: validated.error })
       return
     }
-    this.setState({ busy: 'testing', feedback: null })
+    this.patchConnection({ busy: 'testing', feedback: null })
     const controller = new AbortController()
-    this.abort = controller
+    this.connectionAbort = controller
     try {
       const reply = await callTestRoute({
         url: validated.url,
         token: validated.token,
-        removeToken: this.state.removeToken,
+        removeToken: this.state.connection.removeToken,
       }, controller.signal)
       if (this.disposed || controller.signal.aborted) return
       if (reply.ok) {
-        this.setState({ feedback: { tone: 'success', key: 'connected', params: { count: reply.value.toolCount } } })
+        this.patchConnection({
+          feedback: { tone: 'success', key: 'connected', params: { count: reply.value.toolCount } },
+        })
       } else {
-        this.setState({ feedback: { tone: 'error', key: reply.error.code } })
+        this.patchConnection({ feedback: { tone: 'error', key: reply.error.code } })
       }
     } catch {
       if (!controller.signal.aborted && !this.disposed) {
-        this.setState({ feedback: { tone: 'error', key: 'unreachable' } })
+        this.patchConnection({ feedback: { tone: 'error', key: 'unreachable' } })
       }
     } finally {
-      if (this.abort === controller) this.abort = null
-      if (!this.disposed) this.setState({ busy: null })
+      if (this.connectionAbort === controller) this.connectionAbort = null
+      if (!this.disposed) this.patchConnection({ busy: null })
     }
   }
 
-  /** Persist staged settings to the volatile config namespace and the credential store. */
-  save = async (): Promise<void> => {
-    if (this.state.busy !== null || this.disposed) return
+  /** Probe the staged developer tools stdio MCP server through its own test route. */
+  testDevtools = async (): Promise<void> => {
+    if (this.state.devtools.busy !== null || this.disposed) return
+    this.patchDevtools({ busy: 'testing', feedback: null })
+    const controller = new AbortController()
+    this.devtoolsAbort = controller
+    try {
+      const reply = await callDevtoolsTestRoute({
+        entry: this.state.devtools.draftEntry.trim(),
+      }, controller.signal)
+      if (this.disposed || controller.signal.aborted) return
+      if (reply.ok) {
+        this.patchDevtools({
+          feedback: { tone: 'success', key: 'devtoolsConnected', params: { count: reply.value.toolCount } },
+        })
+      } else {
+        this.patchDevtools({ feedback: { tone: 'error', key: reply.error.code } })
+      }
+    } catch {
+      if (!controller.signal.aborted && !this.disposed) {
+        this.patchDevtools({ feedback: { tone: 'error', key: 'devtoolsUnreachable' } })
+      }
+    } finally {
+      if (this.devtoolsAbort === controller) this.devtoolsAbort = null
+      if (!this.disposed) this.patchDevtools({ busy: null })
+    }
+  }
+
+  /** Persist staged connection settings and token without touching developer tools settings. */
+  saveConnection = async (): Promise<void> => {
+    if (this.state.connection.busy !== null || this.disposed) return
     if (!this.state.writable) {
-      this.setState({ feedback: { tone: 'error', key: 'readOnly' } })
+      this.patchConnection({ feedback: { tone: 'error', key: 'readOnly' } })
       return
     }
-    const validated = this.validateDrafts()
+    const validated = this.validateConnectionDrafts()
     if ('error' in validated) {
-      this.setState({ feedback: validated.error })
+      this.patchConnection({ feedback: validated.error })
       return
     }
     const { url, token } = validated
-    const toolLoading = this.state.draftToolLoading
+    const toolLoading = this.state.connection.draftToolLoading
+    const removeToken = this.state.connection.removeToken
     const previous: SettingsValues = { ...this.state.saved }
     const ops: SettingsPathOp[] = []
     const rollbackOps: SettingsPathOp[] = []
@@ -279,15 +436,14 @@ export class SettingsController {
       ops.push({ op: 'set', path: ['toolLoading'], value: toolLoading })
       rollbackOps.push({ op: 'set', path: ['toolLoading'], value: previous.toolLoading })
     }
-    const removeToken = this.state.removeToken
 
-    this.setState({ busy: 'saving', feedback: null })
+    this.patchConnection({ busy: 'saving', feedback: null })
     let configApplied = false
     try {
       if (ops.length > 0) {
         const accepted = await this.scopeForm.mutate(ops)
         if (!accepted) {
-          if (!this.disposed) this.setState({ feedback: { tone: 'error', key: 'saveFailed' } })
+          if (!this.disposed) this.patchConnection({ feedback: { tone: 'error', key: 'saveFailed' } })
           return
         }
         configApplied = true
@@ -298,21 +454,23 @@ export class SettingsController {
         if (configApplied) await this.rollbackConfig(rollbackOps)
         if (!this.disposed) {
           this.syncFromScope()
-          this.setState({ feedback: { tone: 'error', key: 'saveFailed' } })
+          this.patchConnection({ feedback: { tone: 'error', key: 'saveFailed' } })
           await this.refreshCredential()
         }
         return
       }
 
       if (!this.disposed) {
-        const saved: SettingsValues = { url, toolLoading }
         this.setState({
-          saved,
-          draftUrl: url,
-          draftToolLoading: toolLoading,
-          tokenInput: '',
-          removeToken: false,
-          feedback: { tone: 'success', key: 'saved' },
+          saved: { ...this.state.saved, url, toolLoading },
+          connection: {
+            ...this.state.connection,
+            draftUrl: url,
+            draftToolLoading: toolLoading,
+            tokenInput: '',
+            removeToken: false,
+            feedback: { tone: 'success', key: 'saved' },
+          },
         })
         await this.refreshCredential()
       }
@@ -321,11 +479,64 @@ export class SettingsController {
       if (configApplied) await this.rollbackConfig(rollbackOps)
       if (!this.disposed) {
         this.syncFromScope()
-        this.setState({ feedback: { tone: 'error', key: 'saveFailed' } })
+        this.patchConnection({ feedback: { tone: 'error', key: 'saveFailed' } })
         await this.refreshCredential()
       }
     } finally {
-      if (!this.disposed) this.setState({ busy: null })
+      if (!this.disposed) this.patchConnection({ busy: null })
+    }
+  }
+
+  /** Persist staged developer tools settings without validating, testing, or writing the SiYuan connection. */
+  saveDevtools = async (): Promise<void> => {
+    if (this.state.devtools.busy !== null || this.disposed) return
+    if (!this.state.writable) {
+      this.patchDevtools({ feedback: { tone: 'error', key: 'readOnly' } })
+      return
+    }
+    const devtoolsEnabled = this.state.devtools.draftEnabled
+    const devtoolsToolLoading = this.state.devtools.draftToolLoading
+    const devtoolsEntry = this.state.devtools.draftEntry.trim()
+    const previous: SettingsValues = { ...this.state.saved }
+    const ops: SettingsPathOp[] = []
+    if (devtoolsEnabled !== previous.devtoolsEnabled) {
+      ops.push({ op: 'set', path: ['devtoolsEnabled'], value: devtoolsEnabled })
+    }
+    if (devtoolsToolLoading !== previous.devtoolsToolLoading) {
+      ops.push({ op: 'set', path: ['devtoolsToolLoading'], value: devtoolsToolLoading })
+    }
+    if (devtoolsEntry !== previous.devtoolsEntry.trim()) {
+      ops.push({ op: 'set', path: ['devtoolsEntry'], value: devtoolsEntry })
+    }
+
+    this.patchDevtools({ busy: 'saving', feedback: null })
+    try {
+      if (ops.length > 0) {
+        const accepted = await this.scopeForm.mutate(ops)
+        if (this.disposed) return
+        if (!accepted) {
+          this.patchDevtools({ feedback: { tone: 'error', key: 'devtoolsSaveFailed' } })
+          return
+        }
+      }
+      if (this.disposed) return
+      this.setState({
+        saved: { ...this.state.saved, devtoolsEnabled, devtoolsToolLoading, devtoolsEntry },
+        devtools: {
+          ...this.state.devtools,
+          draftEnabled: devtoolsEnabled,
+          draftToolLoading: devtoolsToolLoading,
+          draftEntry: devtoolsEntry,
+          feedback: { tone: 'success', key: 'devtoolsSaved' },
+        },
+      })
+    } catch {
+      if (!this.disposed) {
+        this.syncFromScope()
+        this.patchDevtools({ feedback: { tone: 'error', key: 'devtoolsSaveFailed' } })
+      }
+    } finally {
+      if (!this.disposed) this.patchDevtools({ busy: null })
     }
   }
 
@@ -340,7 +551,7 @@ export class SettingsController {
     const view = await this.fetchCredential()
     if (view === undefined || view.configured) return true
     // The store still reports no token after a successful acknowledgement: remove the write before rolling back config.
-    if (!this.state.tokenConfigured) {
+    if (!this.state.connection.tokenConfigured) {
       try {
         await this.remote.credentials.unset(TOKEN_REF)
       } catch {
@@ -359,17 +570,30 @@ export class SettingsController {
     }
   }
 
-  /** Release subscriptions and abort an in-flight test. */
+  /** Release subscriptions and abort in-flight connection and developer tools tests. */
   dispose(): void {
     this.disposed = true
-    this.abort?.abort()
+    this.connectionAbort?.abort()
+    this.devtoolsAbort?.abort()
     for (const dispose of this.disposers.splice(0)) dispose()
     this.listeners.clear()
   }
 
+  private patchConnection(patch: Partial<ConnectionState>): void {
+    this.setState({ connection: { ...this.state.connection, ...patch } })
+  }
+
+  private patchDevtools(patch: Partial<DevtoolsState>): void {
+    this.setState({ devtools: { ...this.state.devtools, ...patch } })
+  }
+
   private setState(patch: Partial<SettingsState>): void {
+    if (this.disposed) return
     this.state = { ...this.state, ...patch }
-    for (const listener of Array.from(this.listeners)) listener()
+    for (const listener of Array.from(this.listeners)) {
+      if (this.disposed) break
+      listener()
+    }
   }
 
   private syncFromScope(): void {
@@ -381,14 +605,29 @@ export class SettingsController {
     }
     const saved = decodeSettings(snapshot)
     const previousSavedUrl = normalizeUrl(this.state.saved.url) ?? this.state.saved.url
-    const previousDraftUrl = normalizeUrl(this.state.draftUrl) ?? this.state.draftUrl.trim()
+    const previousDraftUrl = normalizeUrl(this.state.connection.draftUrl) ?? this.state.connection.draftUrl.trim()
     const clean = previousDraftUrl === previousSavedUrl
-      && this.state.draftToolLoading === this.state.saved.toolLoading
+      && this.state.connection.draftToolLoading === this.state.saved.toolLoading
+      && this.state.devtools.draftEnabled === this.state.saved.devtoolsEnabled
+      && this.state.devtools.draftToolLoading === this.state.saved.devtoolsToolLoading
+      && this.state.devtools.draftEntry.trim() === this.state.saved.devtoolsEntry.trim()
     this.setState({
       phase: 'ready',
       writable: snapshot.writable,
       saved,
-      ...(clean ? { draftUrl: saved.url, draftToolLoading: saved.toolLoading } : {}),
+      ...(clean ? {
+        connection: {
+          ...this.state.connection,
+          draftUrl: saved.url,
+          draftToolLoading: saved.toolLoading,
+        },
+        devtools: {
+          ...this.state.devtools,
+          draftEnabled: saved.devtoolsEnabled,
+          draftToolLoading: saved.devtoolsToolLoading,
+          draftEntry: saved.devtoolsEntry,
+        },
+      } : {}),
     })
   }
 
@@ -407,28 +646,29 @@ export class SettingsController {
     const sequence = ++this.credentialRead
     const view = await this.fetchCredential()
     if (this.disposed || sequence !== this.credentialRead || view === undefined) return
-    const patch: Partial<SettingsState> = {
+    const patch: Partial<ConnectionState> = {
       tokenConfigured: view.configured,
       tokenWritable: view.writable,
     }
-    if (!view.configured && this.state.removeToken) patch.removeToken = false
-    this.setState(patch)
+    if (!view.configured && this.state.connection.removeToken) patch.removeToken = false
+    this.patchConnection(patch)
   }
 
-  private validateDrafts(): { url: string; token: string } | { error: Feedback } {
-    const url = normalizeUrl(this.state.draftUrl)
+  private validateConnectionDrafts(): { url: string; token: string } | { error: Feedback } {
+    const { connection, saved } = this.state
+    const url = normalizeUrl(connection.draftUrl)
     if (url === undefined) return { error: { tone: 'error', key: 'invalidURL' } }
 
-    const tokenInput = this.state.tokenInput.trim()
+    const tokenInput = connection.tokenInput.trim()
     if (tokenInput !== '') {
       const token = normalizeTokenValue(tokenInput)
       if (token === undefined) return { error: { tone: 'error', key: 'invalidToken' } }
       return { url, token }
     }
-    if (this.state.removeToken) return { url, token: '' }
-    if (this.state.tokenConfigured) {
+    if (connection.removeToken) return { url, token: '' }
+    if (connection.tokenConfigured) {
       // Never reuse the saved token against a different endpoint: ask for a new token or explicit removal.
-      const savedUrl = normalizeUrl(this.state.saved.url) ?? this.state.saved.url
+      const savedUrl = normalizeUrl(saved.url) ?? saved.url
       if (savedUrl !== url) return { error: { tone: 'error', key: 'changedURL' } }
     }
     // SiYuan's API token is optional: without a saved or typed token, test and save as an unauthenticated connection.

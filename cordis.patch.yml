@@ -6,6 +6,9 @@
 #     config:
 #       url: http://127.0.0.1:6806/mcp
 #       toolLoading: on-demand
+#       devtoolsEnabled: true
+#       devtoolsToolLoading: on-demand
+#       devtoolsEntry: ''
 # The SiYuan API token lives in DSH's credential store under the reference
 # SIYUAN_API_TOKEN (saved from the settings page); it is never written here.
 - insert:
