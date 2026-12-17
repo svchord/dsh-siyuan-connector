@@ -6,22 +6,31 @@
  * @module dsh-siyuan-connector
  */
 import z from '@deepseek-ai/schemastery'
-import { DEFAULT_URL, SERVER_NAME, TOKEN_REF, type ToolLoading } from './shared'
-import { registerTestRoute, type RouteConnection, type RouteCredentials } from './settings-route'
+import type { Context, Volatile } from '@deepseek-ai/cordis'
+// Side-effect type imports: Context augmentations for the Host services this plugin uses.
+import type {} from '@deepseek-ai/cordis-plugin-loader'
+import type {} from '@deepseek-ai/dsh-client-connection'
+import type {} from '@deepseek-ai/dsh-credentials'
+import type { CredentialRef } from '@deepseek-ai/dsh-credentials/types'
+import type {} from '@deepseek-ai/dsh-mcp-client'
+import type {} from '@deepseek-ai/dsh-mcp-manager'
+import type {} from '@deepseek-ai/dsh-system-prompt'
+import { DEFAULT_URL, SERVER_NAME, TOKEN_REF, type ToolLoading } from './shared.ts'
+import { registerTestRoute } from './settings-route.ts'
 
 /** Runtime configuration schema for the SiYuan plugin; both fields are volatile and edited from its settings page. */
 export interface Config {
   /** Streamable HTTP MCP endpoint; defaults to SiYuan's local endpoint. */
-  url: { get(): string }
+  url: Volatile<string>
   /** `on-demand` keeps SiYuan's tools hidden from each agent until it loads them; `eager` sends all of them. */
-  toolLoading: { get(): ToolLoading }
+  toolLoading: Volatile<ToolLoading>
 }
 
 /** Plugin name. */
 export const name = 'siyuan'
 
-/** Services the server registration, its model guidance, and the credential lookup register with. */
-export const inject = ['mcpManager', 'systemPrompt', 'credentials']
+/** Services the server registration, its model guidance, credential lookup, and connection test route register with. */
+export const inject = ['mcpManager', 'mcpClientHost', 'systemPrompt', 'credentials']
 
 // One shared connection per Host: a fixed server name keeps tool names stable.
 const GUIDANCE = 'Tools named `mcp__siyuan__*` come from the SiYuan plugin. In user-facing replies, call it the SiYuan plugin (思源笔记插件 in Chinese), not MCP.'
@@ -37,33 +46,6 @@ export const Config = z.object({
     .volatile(),
 })
 
-/** Structural face of the Host context this plugin uses. */
-interface HostContext {
-  effect(callback: () => (() => void) | void, label?: string): void
-  mcpManager: {
-    register(serverName: string, entry: {
-      transport: 'streamable-http'
-      url: string
-      headers?: Record<string, string>
-      toolLoading: ToolLoading
-    }): () => void
-  }
-  systemPrompt: {
-    getSectionOrder(sectionName: string): number
-    section(section: { name: string; order: number; text: string }): () => void
-  }
-  credentials: RouteCredentials
-  logger?: { error(message: string, error: unknown): void }
-  on(event: 'loader/volatile-update', listener: () => void): () => void
-  on(event: 'credentials/reference-updated', listener: (ref: string) => void): () => void
-  inject(names: readonly string[], callback: (scope: HostScope) => void): void
-}
-
-interface HostScope {
-  connection: RouteConnection
-  effect(callback: () => (() => void) | void, label?: string): void
-}
-
 /**
  * Register the SiYuan server, its naming guidance, and the settings-page test route; all are withdrawn when the
  * plugin unloads. Edits to the volatile `url` or `toolLoading` fields, and adding or removing the stored API token,
@@ -71,7 +53,7 @@ interface HostScope {
  * @param ctx - Context carrying the MCP manager, system prompt, and credential service.
  * @param config - Live endpoint and tool loading references.
  */
-export function apply(ctx: HostContext, config: Config): void {
+export function apply(ctx: Context, config: Config): void {
   let disposeServer: (() => void) | undefined
   let registeredWithToken: boolean | undefined
   let sequence = 0
@@ -90,13 +72,14 @@ export function apply(ctx: HostContext, config: Config): void {
       registeredWithToken = withToken
     } catch (error) {
       registeredWithToken = undefined
-      ctx.logger?.error('siyuan: failed to register the MCP server', error)
+      ctx.logger.error('siyuan: failed to register the MCP server')
+      ctx.logger.error(error)
     }
   }
 
   const sync = (force: boolean): void => {
     const run = ++sequence
-    void ctx.credentials.resolve(TOKEN_REF).then(
+    void ctx.credentials.resolve(TOKEN_REF as CredentialRef).then(
       (stored) => {
         if (run !== sequence) return
         const withToken = (stored?.value.trim() ?? '') !== ''
@@ -106,7 +89,8 @@ export function apply(ctx: HostContext, config: Config): void {
       },
       (error: unknown) => {
         if (run !== sequence) return
-        ctx.logger?.error('siyuan: failed to read the stored token', error)
+        ctx.logger.error('siyuan: failed to read the stored token')
+        ctx.logger.error(error)
         if (registeredWithToken === undefined) registerServer(false)
       },
     )
@@ -137,7 +121,7 @@ export function apply(ctx: HostContext, config: Config): void {
 
   ctx.inject(['connection'], (scope) => {
     scope.effect(
-      () => registerTestRoute(scope.connection, ctx.credentials, config),
+      () => registerTestRoute(scope.connection, scope.credentials, scope.mcpClientHost, config),
       'siyuan: settings test route',
     )
   })

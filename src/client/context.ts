@@ -1,81 +1,42 @@
 /**
- * Minimal type surface of the browser services this plugin injects. DSH provides these services at runtime; typing
- * only what the settings page touches keeps the client bundle free of private package imports.
+ * Official browser-side type seams used by the SiYuan settings card. The DSH client packages
+ * augment `@deepseek-ai/cordis`'s Context with `configForms`, `remote`, `locale`, and `slots`;
+ * the credentials Remote namespace is the only runtime face without a published generated type,
+ * so its narrow wire shape is declared here.
  */
+import type { Context } from '@deepseek-ai/cordis'
+import type { CredentialInfo, RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
+import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
+import type { SettingsPathOpView } from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+
+/** Browser plugin context with every official client service augmentation loaded. */
+export type ClientContext = Context
 
 /** Client-side sync state of one settings namespace. */
-export interface ConfigSnapshot {
-  /** `loading` until the first accepted section, `ready` while one stands, `unavailable` when not exposed. */
-  status: 'loading' | 'ready' | 'unavailable'
-  /** Last accepted schema-resolved section; undefined before the first acceptance. */
-  value: unknown
-  /** Whether the Host document accepts writes. */
-  writable: boolean
-  /** Revision fencing the next write; undefined before the first Host view. */
-  revision?: number | undefined
-}
+export type ConfigSnapshot = ConfigFormSnapshot<unknown>
 
 /** One staged field operation accepted by the settings namespace. */
-export type SettingsPathOp =
-  | { op: 'set'; path: readonly string[]; value: unknown }
-  | { op: 'unset'; path: readonly string[] }
+export type SettingsPathOp = SettingsPathOpView
 
-/** Accepted values and serialized writes of one settings namespace. */
-export interface ConfigScope {
-  getSnapshot(): ConfigSnapshot
-  subscribe(listener: () => void): () => void
-  mutate(ops: readonly SettingsPathOp[], expectedRevision?: number): Promise<boolean>
-}
-
-/** Credential metadata shown by configuration surfaces; never carries the secret value. */
-export interface CredentialView {
-  configured: boolean
-  writable?: boolean
-  source?: string
-  masked?: string
-}
-
-/** Remote credentials namespace exposed to browser plugins. */
+/** Credential methods of the Host credentials Remote namespace. */
 export interface CredentialsRemote {
-  describe(refs: readonly string[]): Promise<{ ok: boolean; value?: Record<string, CredentialView> }>
-  set(ref: string, value: string): Promise<unknown>
-  unset(ref: string): Promise<unknown>
+  describe(refs: readonly string[]): Promise<RemoteResult<Record<string, CredentialInfo>>>
+  set(ref: string, value: string): Promise<RemoteResult<void>>
+  unset(ref: string): Promise<RemoteResult<void>>
 }
 
-/** Remote facade injected into browser plugins. */
-export interface ClientRemote {
+/** Runtime face of `ctx.remote` used by the settings controller. */
+export interface ClientRemoteFace {
   credentials: CredentialsRemote
   $on(event: string, listener: (...args: unknown[]) => void): () => void
 }
 
-/** Locale reader bound to one dictionary namespace. */
-export type Translate = (key: string, params?: Record<string, string | number>) => string
-
-/** Locale service of the browser client. */
-export interface LocaleService {
-  register(namespace: string, dictionaries: Record<string, Record<string, string>>): () => void
-  bind(namespace: string): Translate
-}
-
-/** Keyed slot registration accepted by the plugin manager page. */
-export interface SlotRegistration {
-  name: string
-  key: string
-  locale: string
-  inject: () => Record<string, unknown>
-}
-
-/** Slot service of the browser client. */
-export interface SlotsService {
-  inject(name: string, register: () => (() => void)): () => void
-  register(options: SlotRegistration, component: unknown): () => void
-}
-
-/** Browser plugin context: the subset of DSH services the SiYuan client uses. */
-export interface ClientContext {
-  configForms: { get(namespace: string): ConfigScope }
-  remote: ClientRemote
-  locale: LocaleService
-  slots: SlotsService
-  effect(callback: () => (() => void) | void, label?: string): void
+/** Context subset consumed by {@link SettingsController}. */
+export interface SettingsClientContext {
+  configForms: Context['configForms']
+  remote: ClientRemoteFace
 }

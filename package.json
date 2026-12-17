@@ -5,25 +5,33 @@
   "icon": "./icon.svg",
   "type": "module",
   "main": "./lib/index.js",
+  "types": "./lib/types/index.d.ts",
   "exports": {
-    ".": "./lib/index.js",
-    "./client": "./lib/client.js",
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./src/*": "./src/*",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
-    "./package.json": "./package.json",
-    "./cordis.patch.yml": "./cordis.patch.yml"
+    "./package.json": "./package.json"
   },
   "files": [
-    "lib",
+    "lib/index.js",
+    "lib/client.js",
+    "lib/index.js.map",
+    "lib/client.js.map",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
     "src",
-    "tsdown.config.ts",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
-    "icon.svg",
-    "README.md",
-    "README.zh-CN.md",
-    "LICENSE"
+    "icon.svg"
   ],
   "license": "MIT",
   "repository": {
@@ -57,27 +65,58 @@
         "@deepseek-ai/dsh-api-remotes"
       ],
       "external": [
-        "@deepseek-ai/dsh-client-ui-primitives"
+        "@deepseek-ai/dsh-client-ui-primitives/client"
       ]
     }
   },
   "scripts": {
-    "build": "tsdown",
+    "build": "tsdown && tsc -p tsconfig.types.json && tsc -p tsconfig.client.types.json",
     "watch": "tsdown --watch",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json",
     "test": "tsdown && vitest run",
-    "check": "tsc -p tsconfig.json && tsc -p tsconfig.client.json && tsdown && vitest run",
+    "check": "tsc -p tsconfig.json && tsc -p tsconfig.client.json && tsdown && tsc -p tsconfig.types.json && tsc -p tsconfig.client.types.json && vitest run",
     "prepack": "pnpm run build",
     "prepare": "husky",
     "commitlint": "commitlint --from origin/main --to HEAD --verbose"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "~3.20.0",
-    "@modelcontextprotocol/client": "2.5.0"
+    "@deepseek-ai/schemastery": "~3.20.1"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.2.1",
+    "@deepseek-ai/cordis-plugin-loader": "~1.2.1",
+    "@deepseek-ai/dsh-client-connection": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-credentials": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-mcp-client": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-mcp-manager": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.3"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.4",
     "@commitlint/config-conventional": "^21.2.4",
+    "@deepseek-ai/cordis": "~4.2.1",
+    "@deepseek-ai/cordis-plugin-loader": "~1.2.1",
+    "@deepseek-ai/dsh-api-gateway": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-api-remotes": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-connection": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-locale": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-settings": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-slots": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-credentials": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-credentials-local": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-host-webserver": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-mcp-client": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-mcp-manager": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-scope": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-session-data-persisted": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-session-projection": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-tool-registry-native": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.3",
     "@types/node": "^22.20.1",
     "@types/react": "^19.0.0",
     "husky": "^9.1.7",

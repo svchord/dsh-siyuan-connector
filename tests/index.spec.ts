@@ -18,17 +18,40 @@ function fakeHost(storedToken) {
   let route
   const routeDisposers = []
   const rootDisposers = []
+  const probeCalls = []
+  let probeHandler = () => ({
+    ok: false,
+    stage: 'connect',
+    message: 'fetch failed',
+    durationMs: 1,
+    closeConfirmed: true,
+  })
   const scope = {
     connection: {
       fetch: {
         register(options) {
           route = options
-          return () => { routeDisposers.push(options.path) }
+          return async () => { routeDisposers.push(options.path) }
         },
       },
     },
+    credentials: {
+      resolve: async (ref) => (ref === TOKEN_REF && token !== undefined ? { value: token } : undefined),
+    },
+    mcpClientHost: undefined,
     effect(fn) { fn() },
   }
+  const mcpClientHost = {
+    validate(input, path) {
+      if (input.serverName !== 'siyuan-probe') throw new Error(`${path.join('.')}: unexpected server name`)
+      return { ...input, headers: input.headers ?? {}, toolLoading: input.toolLoading ?? 'eager' }
+    },
+    async probe(config, options) {
+      probeCalls.push({ config, options })
+      return probeHandler(config, options)
+    },
+  }
+  scope.mcpClientHost = mcpClientHost
   const ctx = {
     effect(fn) {
       const dispose = fn()
@@ -41,6 +64,7 @@ function fakeHost(storedToken) {
         return () => { record.disposed = true }
       },
     },
+    mcpClientHost,
     systemPrompt: {
       getSectionOrder(sectionName) { return sectionName === 'MCP_SERVERS' ? 3100 : -1 },
       section(record) {
@@ -52,6 +76,9 @@ function fakeHost(storedToken) {
     credentials: {
       resolve: async (ref) => (ref === TOKEN_REF && token !== undefined ? { value: token } : undefined),
     },
+    logger: {
+      error() {},
+    },
     on(event, listener) {
       listeners.set(event, listener)
       return () => { listeners.delete(event) }
@@ -62,9 +89,10 @@ function fakeHost(storedToken) {
     },
   }
   return {
-    ctx, scope, registered, sections, listeners, injectCalls, routeDisposers, rootDisposers,
+    ctx, scope, registered, sections, listeners, injectCalls, routeDisposers, rootDisposers, probeCalls,
     getRoute: () => route,
     setStoredToken(next) { token = next },
+    setProbe(handler) { probeHandler = handler },
   }
 }
 
@@ -94,7 +122,7 @@ async function postJson(route, body, headers = { 'content-type': 'application/js
 describe('dsh-siyuan-connector host plugin', () => {
   it('Config exposes volatile URL and tool loading defaults like an official MCP connector', () => {
     assert.equal(name, 'siyuan')
-    assert.deepEqual(hostInject, ['mcpManager', 'systemPrompt', 'credentials'])
+    assert.deepEqual(hostInject, ['mcpManager', 'mcpClientHost', 'systemPrompt', 'credentials'])
     assert.equal(Config.dict.url.meta.volatile, true)
     assert.equal(Config.dict.toolLoading.meta.volatile, true)
 
@@ -154,7 +182,7 @@ describe('dsh-siyuan-connector host plugin', () => {
 
     apply(host.ctx, Config({}))
     await settle()
-    assert.equal(errors.length, 1)
+    assert.equal(errors.length, 2)
     assert.match(errors[0].message, /failed to register/)
     assert.equal(host.registered.length, 0)
 
@@ -258,6 +286,74 @@ describe('dsh-siyuan-connector host plugin', () => {
     assert.equal(noToken.response.status, 200)
     assert.equal(noToken.json.ok, false)
     assert.equal(noToken.json.error.code, 'unreachable')
+    assert.equal(host.probeCalls.length, 1)
+    assert.deepEqual(host.probeCalls[0].config.headers, {})
+    assert.equal(host.probeCalls[0].config.url, 'http://127.0.0.1:1/mcp')
+    assert.equal(host.probeCalls[0].options.timeoutMs, 15_000)
+    assert.equal(host.probeCalls[0].options.maxToolNames, 4096)
+    assert.equal(host.probeCalls[0].options.maxPages, 64)
+  })
+
+  it('the test route uses the official MCP client host probe and maps its outcomes', async () => {
+    const host = fakeHost()
+    apply(host.ctx, Config({}))
+    await settle()
+    const route = host.getRoute()
+
+    host.setProbe(() => ({
+      ok: true,
+      serverInfo: { name: 'siyuan', version: '3.2.0' },
+      toolNames: ['search', 'read', 'edit'],
+      truncated: false,
+      durationMs: 5,
+      closeConfirmed: true,
+    }))
+    const success = await postJson(route, { url: DEFAULT_URL, token: 'abc123' })
+    assert.equal(success.json.ok, true)
+    assert.deepEqual(success.json.value, { version: '3.2.0', toolCount: 3 })
+    assert.deepEqual(host.probeCalls.at(-1).config.headers, { Authorization: 'Token abc123' })
+
+    const noVersion = await (async () => {
+      host.setProbe(() => ({
+        ok: true,
+        toolNames: ['search'],
+        truncated: false,
+        durationMs: 5,
+        closeConfirmed: true,
+      }))
+      return postJson(route, { url: DEFAULT_URL, token: '' })
+    })()
+    assert.deepEqual(noVersion.json.value, { toolCount: 1 })
+
+    host.setProbe(() => ({
+      ok: true,
+      toolNames: [],
+      truncated: false,
+      durationMs: 5,
+      closeConfirmed: true,
+    }))
+    const empty = await postJson(route, { url: DEFAULT_URL, token: '' })
+    assert.equal(empty.json.error.code, 'noExposedTools')
+
+    host.setProbe(() => ({
+      ok: false,
+      stage: 'connect',
+      message: 'HTTP 401 Unauthorized',
+      durationMs: 5,
+      closeConfirmed: true,
+    }))
+    const denied = await postJson(route, { url: DEFAULT_URL, token: 'bad' })
+    assert.equal(denied.json.error.code, 'denied')
+
+    host.setProbe(() => ({
+      ok: false,
+      stage: 'connect',
+      message: 'MCP operation timed out',
+      durationMs: 5,
+      closeConfirmed: true,
+    }))
+    const timeout = await postJson(route, { url: DEFAULT_URL, token: '' })
+    assert.equal(timeout.json.error.code, 'timeout')
   })
 
   it('the test route reuses the saved token only for the saved endpoint, unless removal is requested', async () => {
@@ -298,7 +394,7 @@ describe('dsh-siyuan-connector host plugin', () => {
     const exports = registration.factory((id) => {
       if (id === 'react') return reactStub
       if (id === 'react/jsx-runtime') return jsxStub
-      if (id === '@deepseek-ai/dsh-client-ui-primitives') return primitivesStub
+      if (id === '@deepseek-ai/dsh-client-ui-primitives/client') return primitivesStub
       throw new Error(`unexpected require ${id}`)
     })
     assert.equal(typeof exports.apply, 'function')
@@ -350,8 +446,8 @@ describe('dsh-siyuan-connector host plugin', () => {
         $on: () => () => {},
       },
       locale: {
-        register(namespace, dictionaries) {
-          registeredDictionaries.push({ namespace, dictionaries })
+        register(namespace, locale, dictionary) {
+          registeredDictionaries.push({ namespace, locale, dictionary })
           return () => {}
         },
         bind: () => (key) => key,
@@ -386,10 +482,10 @@ describe('dsh-siyuan-connector host plugin', () => {
 
     exports.apply(ctx)
 
-    assert.equal(registeredDictionaries.length, 1)
-    assert.equal(registeredDictionaries[0].namespace, 'siyuanConnection')
-    assert.equal(registeredDictionaries[0].dictionaries.zh.title, '思源连接')
-    assert.equal(registeredDictionaries[0].dictionaries.en.title, 'SiYuan connection')
+    assert.equal(registeredDictionaries.length, 8)
+    assert.equal(registeredDictionaries.find((entry) => entry.locale === 'zh').namespace, 'siyuanConnection')
+    assert.equal(registeredDictionaries.find((entry) => entry.locale === 'zh').dictionary.title, '思源连接')
+    assert.equal(registeredDictionaries.find((entry) => entry.locale === 'en').dictionary.title, 'SiYuan connection')
     assert.ok(styles[0].textContent.includes('.syd-card'))
 
     assert.equal(registeredSlots.length, 1)

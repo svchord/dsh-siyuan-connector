@@ -1,13 +1,14 @@
 /**
  * SiYuan MCP endpoint validation and live connection probing. The manager owns the real MCP connection; this probe
- * only answers the settings page's "Test connection" action with what SiYuan currently exposes.
+ * delegates to the shared MCP client host so the settings page exercises the same resolution, transport, and
+ * cleanup path as a configured server.
  */
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-import manifest from '../package.json' with { type: 'json' }
-import { normalizeTokenValue, parseEndpointUrl, type SiYuanErrorCode, type TestSuccess } from './shared'
+import type { McpClientHost } from '@deepseek-ai/dsh-mcp-client'
+import { normalizeTokenValue, parseEndpointUrl, type SiYuanErrorCode, type TestSuccess } from './shared.ts'
 
 const PROBE_TIMEOUT_MS = 15_000
-const SESSION_CLOSE_TIMEOUT_MS = 2_000
+const PROBE_MAX_TOOL_NAMES = 4096
+const PROBE_MAX_PAGES = 64
 
 /** Failure carrying a settings-page error code. */
 export class SiYuanError extends Error {
@@ -55,71 +56,52 @@ export function normalizeToken(raw: string): string {
   return token
 }
 
+function probeFailureCode(message: string, timedOut: boolean): SiYuanErrorCode {
+  if (timedOut || /\b(?:timed?\s*out|timeout)\b/i.test(message)) return 'timeout'
+  if (/\b(?:401|403)\b|unauthori[sz]ed|forbidden|access denied|authentication (?:failed|required)/i.test(message)) return 'denied'
+  return 'unreachable'
+}
+
 /**
- * Connect to SiYuan's MCP endpoint and list the tools it exposes.
+ * Connect to SiYuan's MCP endpoint through the shared MCP client host and list the tools it exposes.
+ * @param host - the official MCP client host service (`ctx.mcpClientHost`).
  * @param options - endpoint URL, optional API token (empty connects without Authorization), and optional caller signal.
  * @returns the server version, when reported, and the number of exposed tools.
  * @throws {SiYuanError} mapping authorization, timeout, reachability, and empty-catalog failures.
  */
-export async function testConnection(options: { url: string; token: string; signal?: AbortSignal }): Promise<TestSuccess> {
+export async function testConnection(
+  host: Pick<McpClientHost, 'validate' | 'probe'>,
+  options: { url: string; token: string; signal?: AbortSignal },
+): Promise<TestSuccess> {
   const endpoint = parseEndpoint(options.url)
   const token = normalizeToken(options.token)
   const callerSignal = options.signal
   callerSignal?.throwIfAborted()
 
+  const config = host.validate({
+    transport: 'streamable-http',
+    serverName: 'siyuan-probe',
+    url: endpoint.href,
+    headers: token === '' ? {} : { Authorization: `Token ${token}` },
+    toolLoading: 'on-demand',
+  }, ['siyuan-probe'])
+
   const deadline = AbortSignal.timeout(PROBE_TIMEOUT_MS)
   const signal = callerSignal === undefined ? deadline : AbortSignal.any([deadline, callerSignal])
-  let denied = false
-
-  const transport = new StreamableHTTPClientTransport(endpoint, {
-    requestInit: token === '' ? {} : { headers: { Authorization: `Token ${token}` } },
-    redirectPolicy: 'follow',
-    async fetch(input, init) {
-      const limit = init?.method === 'DELETE' ? AbortSignal.timeout(SESSION_CLOSE_TIMEOUT_MS) : signal
-      const requestSignal = init?.signal == null ? limit : AbortSignal.any([limit, init.signal])
-      const response = await fetch(input, { ...init, signal: requestSignal, redirect: 'error' })
-      denied ||= response.status === 401 || response.status === 403
-      return response
-    },
+  const result = await host.probe(config, {
+    timeoutMs: PROBE_TIMEOUT_MS,
+    maxToolNames: PROBE_MAX_TOOL_NAMES,
+    maxPages: PROBE_MAX_PAGES,
+    signal,
   })
-  const client = new Client(
-    { name: manifest.name, version: manifest.version },
-    { versionNegotiation: { mode: 'auto' } },
-  )
 
-  try {
-    await client.connect(transport, { signal })
-    const tools = new Set<string>()
-    const seenCursors = new Set<string>()
-    let cursor: string | undefined
-    do {
-      const page = await client.listTools(cursor === undefined ? undefined : { cursor }, { signal })
-      for (const tool of page.tools) tools.add(tool.name)
-      cursor = page.nextCursor
-      if (cursor !== undefined) {
-        if (seenCursors.has(cursor)) throw new SiYuanError('SiYuan repeated an MCP tools page.')
-        seenCursors.add(cursor)
-      }
-    } while (cursor !== undefined)
-
-    if (tools.size === 0) {
-      throw new SiYuanError('Connected to SiYuan, but no MCP tools are exposed. Expose at least one tool in SiYuan\'s MCP settings.', 'noExposedTools')
-    }
-    const version = client.getServerVersion()?.version
-    return version === undefined ? { toolCount: tools.size } : { version, toolCount: tools.size }
-  } catch (error) {
+  if (!result.ok) {
     callerSignal?.throwIfAborted()
-    if (error instanceof SiYuanError) throw error
-    if (denied) throw new SiYuanError('SiYuan denied access. Check the API token and workspace access.', 'denied')
-    if (deadline.aborted) throw new SiYuanError('The SiYuan connection timed out.', 'timeout')
-    throw new SiYuanError('Could not reach SiYuan. Check that it is running and verify the MCP URL.', 'unreachable')
-  } finally {
-    try {
-      if (transport.sessionId !== undefined) await transport.terminateSession()
-    } catch {
-      // Older SiYuan builds may not support explicit MCP session termination.
-    } finally {
-      await client.close()
-    }
+    throw new SiYuanError(result.message, probeFailureCode(result.message, deadline.aborted))
   }
+  if (result.toolNames.length === 0) {
+    throw new SiYuanError('Connected to SiYuan, but no MCP tools are exposed. Expose at least one tool in SiYuan\'s MCP settings.', 'noExposedTools')
+  }
+  const version = result.serverInfo?.version
+  return version === undefined ? { toolCount: result.toolNames.length } : { version, toolCount: result.toolNames.length }
 }

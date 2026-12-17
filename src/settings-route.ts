@@ -2,29 +2,17 @@
  * Host fetch route backing the settings page's "Test connection" action. The connection layer exposes registered
  * `/api` routes to the authenticated owner only; the route never returns the stored token, only a probe result.
  */
-import { normalizeToken, parseEndpoint, SiYuanError, testConnection } from './siyuan'
-import { MAX_TOKEN_LENGTH, MAX_URL_LENGTH, TEST_ROUTE, TOKEN_REF, type TestResponse } from './shared'
-
-/** Structural face of the connection service needed to register one fetch route. */
-export interface RouteConnection {
-  fetch: {
-    register(options: {
-      path: string
-      methods: readonly string[]
-      requestBody: 'buffered'
-      fetch: (request: Request) => Promise<Response>
-    }): () => void
-  }
-}
-
-/** Structural face of the credential service needed to resolve the saved token. */
-export interface RouteCredentials {
-  resolve(ref: string): Promise<{ value: string } | undefined>
-}
+import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection'
+import type { CredentialProvider } from '@deepseek-ai/dsh-credentials'
+import type { CredentialRef } from '@deepseek-ai/dsh-credentials/types'
+import type { McpClientHost } from '@deepseek-ai/dsh-mcp-client'
+import type { Volatile } from '@deepseek-ai/cordis'
+import { normalizeToken, parseEndpoint, SiYuanError, testConnection } from './siyuan.ts'
+import { MAX_TOKEN_LENGTH, MAX_URL_LENGTH, TEST_ROUTE, TOKEN_REF, type TestResponse } from './shared.ts'
 
 /** Structural face of the live plugin config needed to compare the saved endpoint. */
-export interface RouteConfig {
-  url: { get(): string }
+interface RouteConfig {
+  url: Volatile<string>
 }
 
 interface TestDraft {
@@ -50,11 +38,16 @@ function reply(result: TestResponse): Response {
  * means an unauthenticated probe; a blank draft reuses the saved token only while the endpoint is unchanged.
  * @returns the token to send, or `''` to connect without Authorization.
  */
-async function resolveDraftToken(draft: TestDraft, endpoint: URL, config: RouteConfig, credentials: RouteCredentials): Promise<string> {
+async function resolveDraftToken(
+  draft: TestDraft,
+  endpoint: URL,
+  config: RouteConfig,
+  credentials: Pick<CredentialProvider, 'resolve'>,
+): Promise<string> {
   if (draft.removeToken === true) return ''
   if (draft.token.trim() !== '') return normalizeToken(draft.token)
 
-  const stored = await credentials.resolve(TOKEN_REF)
+  const stored = await credentials.resolve(TOKEN_REF as CredentialRef)
   const storedToken = stored?.value.trim() ?? ''
   if (storedToken === '') return ''
 
@@ -74,11 +67,17 @@ async function resolveDraftToken(draft: TestDraft, endpoint: URL, config: RouteC
  * Register the `POST /api/dsh-siyuan-connector/test` route.
  * @param connection - connection service owning the fetch route.
  * @param credentials - credential service holding the saved token.
+ * @param host - shared MCP client host used for probing the draft connection.
  * @param config - live plugin config, read per request for the saved endpoint.
  * @returns the route registration disposer.
  */
-export function registerTestRoute(connection: RouteConnection, credentials: RouteCredentials, config: RouteConfig): () => void {
-  return connection.fetch.register({
+export function registerTestRoute(
+  connection: Pick<HostConnectionHandle, 'fetch'>,
+  credentials: Pick<CredentialProvider, 'resolve'>,
+  host: Pick<McpClientHost, 'validate' | 'probe'>,
+  config: RouteConfig,
+): () => void {
+  const dispose = connection.fetch.register({
     path: TEST_ROUTE,
     methods: ['POST'],
     requestBody: 'buffered',
@@ -97,7 +96,7 @@ export function registerTestRoute(connection: RouteConnection, credentials: Rout
       try {
         const endpoint = parseEndpoint(body.url)
         const token = await resolveDraftToken(body, endpoint, config, credentials)
-        const value = await testConnection({ url: endpoint.href, token, signal: request.signal })
+        const value = await testConnection(host, { url: endpoint.href, token, signal: request.signal })
         return reply({ ok: true, value })
       } catch (error) {
         return reply({
@@ -109,4 +108,5 @@ export function registerTestRoute(connection: RouteConnection, credentials: Rout
       }
     },
   })
+  return () => { void dispose() }
 }

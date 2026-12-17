@@ -17,10 +17,10 @@ import {
   Input,
   SegmentedControl,
   Tag,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import { DEFAULT_URL, MAX_TOKEN_LENGTH, type ToolLoading } from '../shared'
-import { isDirty, type SettingsController } from './controller'
-import type { Translate } from './context'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { Translate } from '@deepseek-ai/dsh-client-locale/client'
+import { DEFAULT_URL, MAX_TOKEN_LENGTH, type ToolLoading } from '../shared.ts'
+import { isDirty, type SettingsController } from './controller.ts'
 
 /** Props the plugin page passes to the registered settings card. */
 export interface SettingsCardProps {

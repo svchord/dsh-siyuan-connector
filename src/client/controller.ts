@@ -13,9 +13,9 @@ import {
   type SiYuanErrorCode,
   type TestResponse,
   type ToolLoading,
-} from '../shared'
-import type { ClientContext, ConfigSnapshot, SettingsPathOp } from './context'
-import type { MessageKey } from './locales'
+} from '../shared.ts'
+import type { ConfigSnapshot, SettingsClientContext, SettingsPathOp } from './context.ts'
+import type { MessageKey } from './locales.ts'
 
 /** Settings namespace exposed by the Host plugin (the profile entry id). */
 export const SETTINGS_NAMESPACE = SERVER_NAME
@@ -133,11 +133,11 @@ export async function callTestRoute(draft: TestDraft, signal: AbortSignal): Prom
 
 /** Reactive settings controller for the SiYuan connection card. */
 export class SettingsController {
-  private readonly scope: ClientContext['configForms']
-  private readonly remote: ClientContext['remote']
+  private readonly scope: SettingsClientContext['configForms']
+  private readonly remote: SettingsClientContext['remote']
   private readonly listeners = new Set<() => void>()
   private readonly disposers: Array<() => void> = []
-  private readonly scopeForm: ReturnType<ClientContext['configForms']['get']>
+  private readonly scopeForm: ReturnType<SettingsClientContext['configForms']['get']>
   private state: SettingsState = {
     phase: 'loading',
     writable: false,
@@ -158,7 +158,7 @@ export class SettingsController {
   /**
    * @param ctx - browser plugin context carrying the settings and credential services.
    */
-  constructor(ctx: Pick<ClientContext, 'configForms' | 'remote'>) {
+  constructor(ctx: SettingsClientContext) {
     this.scope = ctx.configForms
     this.remote = ctx.remote
     this.scopeForm = this.scope.get(SETTINGS_NAMESPACE)
