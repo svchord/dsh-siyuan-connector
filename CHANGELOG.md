@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/svchord/dsh-siyuan-connector/compare/v0.6.2...v0.7.0) (2026-12-17)
+
+
+### Features
+
+* add developer tools tab with independent settings and test connection ([2dc3d44](https://github.com/svchord/dsh-siyuan-connector/commit/2dc3d4486b1aaa8f85418eb756bf6e9d34200c5bf4d4291a843ad9412d2e2180))
+
 ## [0.6.2](https://github.com/svchord/dsh-siyuan-connector/compare/v0.6.1...v0.6.2) (2026-12-17)
 
 
