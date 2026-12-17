@@ -5,7 +5,7 @@
  * test/save/feedback state. The tabs share only the namespace snapshot and do not validate or surface each
  * other's errors.
  */
-import { useId, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useState, useSyncExternalStore } from 'react'
 import {
   Button,
   Checkbox,
@@ -39,8 +39,47 @@ export interface SettingsCardProps {
   view?: string
 }
 
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText !== undefined) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // Fall through to the selection-based copy path used when clipboard permission is unavailable.
+  }
+  try {
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.setAttribute('readonly', '')
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    const copied = document.execCommand('copy')
+    textarea.remove()
+    return copied
+  } catch {
+    return false
+  }
+}
+
 function FeedbackNote({ feedback, t }: { feedback: Feedback | null; t: Translate }) {
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  useEffect(() => {
+    setCopyState('idle')
+  }, [feedback])
   if (feedback === null) return null
+  const detail = feedback.tone === 'error' ? feedback.detail?.trim() ?? '' : ''
+  const handleCopy = async (): Promise<void> => {
+    if (detail === '') return
+    setCopyState((await copyText(detail)) ? 'copied' : 'failed')
+  }
+  const copyLabel = copyState === 'copied'
+    ? t('copied')
+    : copyState === 'failed'
+      ? t('copyFailed')
+      : t('copyDiagnostic')
   return (
     <div
       className="syd-feedback"
@@ -53,7 +92,24 @@ function FeedbackNote({ feedback, t }: { feedback: Feedback | null; t: Translate
           ? <IconCheckCircleFillRegular size={16} />
           : <IconWarningTriangleOutlineRegular size={16} />}
       </span>
-      <span>{t(feedback.key, feedback.params)}</span>
+      <div className="syd-feedback-body">
+        <span className="syd-feedback-text">{t(feedback.key, feedback.params)}</span>
+        {detail !== '' ? (
+          <div className="syd-diagnostic">
+            <div className="syd-diagnostic-header">
+              <span className="syd-diagnostic-title">{t('diagnostic')}</span>
+              <button
+                type="button"
+                className="syd-copy-button"
+                onClick={() => { void handleCopy() }}
+              >
+                {copyLabel}
+              </button>
+            </div>
+            <pre className="syd-diagnostic-log" tabIndex={0}>{detail}</pre>
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }

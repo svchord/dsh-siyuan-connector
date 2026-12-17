@@ -236,6 +236,65 @@ export const STYLES = `
 
 .syd-feedback-icon { flex: 0 0 auto; display: inline-flex; margin-top: 1px; }
 
+.syd-feedback-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.syd-feedback-text { min-width: 0; }
+
+.syd-diagnostic {
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--syd-danger) 20%, transparent);
+}
+
+.syd-diagnostic-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.syd-diagnostic-title {
+  color: var(--syd-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.syd-copy-button {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border: 1px solid var(--syd-border);
+  border-radius: 6px;
+  background: var(--syd-field);
+  color: var(--syd-text);
+  font-size: 11.5px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.syd-copy-button:hover { border-color: color-mix(in srgb, var(--syd-text) 28%, var(--syd-border)); }
+
+.syd-diagnostic-log {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  max-height: 180px;
+  overflow: auto;
+  border: 1px solid var(--syd-border);
+  border-radius: 8px;
+  background: var(--syd-field);
+  color: var(--syd-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
 .syd-feedback[data-tone='success'] {
   color: var(--syd-success);
   background: color-mix(in srgb, var(--syd-success) 9%, transparent);

@@ -119,10 +119,12 @@ export function registerTestRoute(
         const value = await testConnection(host, { url: endpoint.href, token, signal: request.signal })
         return reply({ ok: true, value })
       } catch (error) {
+        const known = error instanceof SiYuanError && isConnectionErrorCode(error.code)
+        const detail = error instanceof SiYuanError ? error.detail : undefined
         return reply({
           ok: false,
-          error: error instanceof SiYuanError && isConnectionErrorCode(error.code)
-            ? { code: error.code, message: error.message }
+          error: known
+            ? { code: error.code, message: error.message, ...(detail === undefined ? {} : { detail }) }
             : { code: 'unavailable', message: 'Could not test the SiYuan connection.' },
         })
       }
@@ -161,10 +163,12 @@ export function registerDevtoolsTestRoute(
         const value = await testDevtoolsConnection(host, { entry: body.entry, signal: request.signal })
         return reply({ ok: true, value })
       } catch (error) {
+        const known = error instanceof SiYuanError && isDevtoolsErrorCode(error.code)
+        const detail = error instanceof SiYuanError ? error.detail : undefined
         return reply({
           ok: false,
-          error: error instanceof SiYuanError && isDevtoolsErrorCode(error.code)
-            ? { code: error.code, message: error.message }
+          error: known
+            ? { code: error.code, message: error.message, ...(detail === undefined ? {} : { detail }) }
             : { code: 'devtoolsFailed', message: 'Could not test the developer tools MCP connection.' },
         })
       }

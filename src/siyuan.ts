@@ -14,15 +14,19 @@ const PROBE_MAX_PAGES = 64
 export class SiYuanError extends Error {
   /** Error code the settings page maps to localized copy. */
   readonly code: SiYuanErrorCode
+  /** Optional diagnostic log shown below the localized error for troubleshooting and copying. */
+  readonly detail?: string
 
   /**
    * @param message - diagnostic text returned to the Host log and route reply.
    * @param code - settings-page error code.
+   * @param detail - optional multi-line diagnostic log for the settings page.
    */
-  constructor(message: string, code: SiYuanErrorCode = 'unavailable') {
+  constructor(message: string, code: SiYuanErrorCode = 'unavailable', detail?: string) {
     super(message)
     this.name = 'SiYuanError'
     this.code = code
+    this.detail = detail
   }
 }
 
@@ -97,10 +101,28 @@ export async function testConnection(
 
   if (!result.ok) {
     callerSignal?.throwIfAborted()
-    throw new SiYuanError(result.message, probeFailureCode(result.message, deadline.aborted))
+    const lines = [
+      `endpoint: ${endpoint.href}`,
+      `stage: ${result.stage}`,
+      `durationMs: ${result.durationMs}`,
+      `error: ${result.message}`,
+      `closeConfirmed: ${String(result.closeConfirmed)}`,
+    ]
+    if (result.cleanupError !== undefined) lines.push(`cleanupError: ${result.cleanupError}`)
+    throw new SiYuanError(result.message, probeFailureCode(result.message, deadline.aborted), lines.join('\n'))
   }
   if (result.toolNames.length === 0) {
-    throw new SiYuanError('Connected to SiYuan, but no MCP tools are exposed. Expose at least one tool in SiYuan\'s MCP settings.', 'noExposedTools')
+    throw new SiYuanError(
+      'Connected to SiYuan, but no MCP tools are exposed. Expose at least one tool in SiYuan\'s MCP settings.',
+      'noExposedTools',
+      [
+        `endpoint: ${endpoint.href}`,
+        'stage: list',
+        'toolCount: 0',
+        `durationMs: ${result.durationMs}`,
+        `closeConfirmed: ${String(result.closeConfirmed)}`,
+      ].join('\n'),
+    )
   }
   const version = result.serverInfo?.version
   return version === undefined ? { toolCount: result.toolNames.length } : { version, toolCount: result.toolNames.length }

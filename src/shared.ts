@@ -153,4 +153,4 @@ export interface TestSuccess {
 /** Reply body of a settings route, parameterized by which error-code family that route may return. */
 export type TestResponse<TCode extends SiYuanErrorCode = SiYuanErrorCode> =
   | { ok: true; value: TestSuccess }
-  | { ok: false; error: { code: TCode; message: string } }
+  | { ok: false; error: { code: TCode; message: string; detail?: string } }

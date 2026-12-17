@@ -40,6 +40,8 @@ export interface Feedback {
   tone: 'success' | 'error'
   key: MessageKey
   params?: Record<string, string | number>
+  /** Multi-line diagnostic log for failed tests; shown with a copy button on the settings page. */
+  detail?: string
 }
 
 /** What one connection test request sends to the Host route. */
@@ -178,7 +180,11 @@ async function postJsonRoute<TDraft extends object, TCode extends SiYuanErrorCod
   const error = isRecord(body.error) ? body.error : {}
   const code: TCode = codec.isCode(error.code) ? error.code : codec.unavailable
   const message = typeof error.message === 'string' ? error.message : 'Connection test failed.'
-  return { ok: false, error: { code, message } }
+  const detail = typeof error.detail === 'string' && error.detail.trim() !== '' ? error.detail : undefined
+  return {
+    ok: false,
+    error: detail === undefined ? { code, message } : { code, message, detail },
+  }
 }
 
 /**
@@ -369,7 +375,13 @@ export class SettingsController {
           feedback: { tone: 'success', key: 'connected', params: { count: reply.value.toolCount } },
         })
       } else {
-        this.patchConnection({ feedback: { tone: 'error', key: reply.error.code } })
+        this.patchConnection({
+          feedback: {
+            tone: 'error',
+            key: reply.error.code,
+            ...(reply.error.detail === undefined ? {} : { detail: reply.error.detail }),
+          },
+        })
       }
     } catch {
       if (!controller.signal.aborted && !this.disposed) {
@@ -397,7 +409,13 @@ export class SettingsController {
           feedback: { tone: 'success', key: 'devtoolsConnected', params: { count: reply.value.toolCount } },
         })
       } else {
-        this.patchDevtools({ feedback: { tone: 'error', key: reply.error.code } })
+        this.patchDevtools({
+          feedback: {
+            tone: 'error',
+            key: reply.error.code,
+            ...(reply.error.detail === undefined ? {} : { detail: reply.error.detail }),
+          },
+        })
       }
     } catch {
       if (!controller.signal.aborted && !this.disposed) {

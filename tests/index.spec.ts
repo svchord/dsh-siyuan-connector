@@ -399,6 +399,7 @@ describe('dsh-siyuan-connector host plugin', () => {
     assert.equal(missing.response.status, 200)
     assert.equal(missing.json.ok, false)
     assert.equal(missing.json.error.code, 'invalidEntry')
+    assert.match(missing.json.error.detail, /entryExists: false/)
     assert.equal(host.probeCalls.length, 0)
 
     const existingEntry = process.execPath
@@ -446,6 +447,9 @@ describe('dsh-siyuan-connector host plugin', () => {
     const failed = await postJson(route, { entry: existingEntry })
     assert.equal(failed.json.ok, false)
     assert.equal(failed.json.error.code, 'devtoolsFailed')
+    assert.match(failed.json.error.detail, /stage: connect/)
+    assert.match(failed.json.error.detail, /error: spawn ENOENT/)
+    assert.match(failed.json.error.detail, /launch\.source: entry/)
   })
 
   it('the test route uses the official MCP client host probe and maps its outcomes', async () => {
@@ -820,6 +824,24 @@ describe('dsh-siyuan-connector host plugin', () => {
     }
     await controller.testDevtools()
     assert.equal(controller.getSnapshot().devtools.feedback.key, 'devtoolsUnavailable')
+
+    sandbox.fetch = async (url, init) => {
+      fetchCalls.push({ url, init })
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: false,
+          error: { code: 'devtoolsFailed', message: 'spawn ENOENT', detail: 'launch.source: package\nstage: connect\nerror: spawn ENOENT' },
+        }),
+      }
+    }
+    await controller.testDevtools()
+    assert.equal(controller.getSnapshot().devtools.feedback.key, 'devtoolsFailed')
+    assert.equal(
+      controller.getSnapshot().devtools.feedback.detail,
+      'launch.source: package\nstage: connect\nerror: spawn ENOENT',
+    )
 
     for (const dispose of disposers) dispose()
   })
