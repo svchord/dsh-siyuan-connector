@@ -2,18 +2,23 @@
  * Settings page controller: owns the staged draft, saves it to the volatile config namespace plus the credential
  * store, and drives the Host connection test. React reads snapshots through `useSyncExternalStore`.
  */
-import { DEFAULT_URL, TEST_ROUTE, TOKEN_REF, type SiYuanErrorCode, type TestResponse, type ToolLoading } from '../shared'
+import {
+  DEFAULT_URL,
+  SERVER_NAME,
+  TEST_ROUTE,
+  TOKEN_REF,
+  isSiYuanErrorCode,
+  normalizeTokenValue,
+  parseEndpointUrl,
+  type SiYuanErrorCode,
+  type TestResponse,
+  type ToolLoading,
+} from '../shared'
 import type { ClientContext, ConfigSnapshot } from './context'
 import type { MessageKey } from './locales'
 
 /** Settings namespace exposed by the Host plugin (the profile entry id). */
-export const SETTINGS_NAMESPACE = 'siyuan'
-
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
-const MAX_URL_LENGTH = 2048
-const MAX_TOKEN_LENGTH = 4096
-// Tokens ride HTTP headers verbatim; printable ASCII without spaces is exactly what fetch accepts.
-const LEGAL_TOKEN = /^[!-~]+$/
+export const SETTINGS_NAMESPACE = SERVER_NAME
 
 /** Committed settings values resolved from the settings namespace. */
 export interface SettingsValues {
@@ -56,21 +61,7 @@ export interface SettingsState {
  * @returns the normalized href, or undefined when refused.
  */
 export function normalizeUrl(value: string): string | undefined {
-  const trimmed = value.trim()
-  if (trimmed === '' || trimmed.length > MAX_URL_LENGTH) return undefined
-  let endpoint: URL
-  try {
-    endpoint = new URL(trimmed)
-  } catch {
-    return undefined
-  }
-  const allowedProtocol = endpoint.protocol === 'https:'
-    || (endpoint.protocol === 'http:' && LOOPBACK_HOSTS.has(endpoint.hostname))
-  if (!allowedProtocol || endpoint.username !== '' || endpoint.password !== '' || endpoint.search !== ''
-    || endpoint.hash !== '' || !endpoint.pathname.endsWith('/mcp')) {
-    return undefined
-  }
-  return endpoint.href
+  return parseEndpointUrl(value)?.href
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -130,7 +121,7 @@ export async function callTestRoute(draft: TestDraft, signal: AbortSignal): Prom
     return { ok: true, value: version === undefined ? { toolCount } : { version, toolCount } }
   }
   const error = isRecord(body.error) ? body.error : {}
-  const code: SiYuanErrorCode = typeof error.code === 'string' ? error.code as SiYuanErrorCode : 'unavailable'
+  const code: SiYuanErrorCode = isSiYuanErrorCode(error.code) ? error.code : 'unavailable'
   const message = typeof error.message === 'string' ? error.message : 'Connection test failed.'
   return { ok: false, error: { code, message } }
 }
@@ -379,10 +370,9 @@ export class SettingsController {
 
     const tokenInput = this.state.tokenInput.trim()
     if (tokenInput !== '') {
-      if (tokenInput.length > MAX_TOKEN_LENGTH || !LEGAL_TOKEN.test(tokenInput)) {
-        return { error: { tone: 'error', key: 'invalidToken' } }
-      }
-      return { url, token: tokenInput }
+      const token = normalizeTokenValue(tokenInput)
+      if (token === undefined) return { error: { tone: 'error', key: 'invalidToken' } }
+      return { url, token }
     }
     if (this.state.removeToken) return { url, token: '' }
     if (this.state.tokenConfigured) {

@@ -166,14 +166,6 @@ export const STYLES = `
   color: var(--syd-faint);
 }
 
-.syd-token-options {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding-top: 1px;
-}
-
 .syd-segment-row {
   display: flex;
   align-items: center;
@@ -236,15 +228,6 @@ export const STYLES = `
 .syd-root .syd-save-button {
   min-width: 88px;
   box-shadow: 0 1px 2px color-mix(in srgb, var(--syd-text) 12%, transparent);
-}
-
-.syd-state {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 38px;
-  color: var(--syd-muted);
-  font-size: 13px;
 }
 
 .syd-state-card {

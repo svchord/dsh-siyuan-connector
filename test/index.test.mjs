@@ -17,6 +17,7 @@ function fakeHost(storedToken) {
   const injectCalls = []
   let route
   const routeDisposers = []
+  const rootDisposers = []
   const scope = {
     connection: {
       fetch: {
@@ -29,6 +30,10 @@ function fakeHost(storedToken) {
     effect(fn) { fn() },
   }
   const ctx = {
+    effect(fn) {
+      const dispose = fn()
+      if (typeof dispose === 'function') rootDisposers.push(dispose)
+    },
     mcpManager: {
       register(serverName, entry) {
         const record = { serverName, entry, disposed: false }
@@ -38,7 +43,11 @@ function fakeHost(storedToken) {
     },
     systemPrompt: {
       getSectionOrder(sectionName) { return sectionName === 'MCP_SERVERS' ? 3100 : -1 },
-      section(section) { sections.push(section); return () => {} },
+      section(record) {
+        const section = { ...record, disposed: false }
+        sections.push(section)
+        return () => { section.disposed = true }
+      },
     },
     credentials: {
       resolve: async (ref) => (ref === TOKEN_REF && token !== undefined ? { value: token } : undefined),
@@ -53,7 +62,7 @@ function fakeHost(storedToken) {
     },
   }
   return {
-    ctx, scope, registered, sections, listeners, injectCalls, routeDisposers,
+    ctx, scope, registered, sections, listeners, injectCalls, routeDisposers, rootDisposers,
     getRoute: () => route,
     setStoredToken(next) { token = next },
   }
@@ -122,6 +131,37 @@ test('apply registers the SiYuan server without Authorization when no token is s
   assert.equal(route.path, TEST_ROUTE)
   assert.deepEqual([...route.methods], ['POST'])
   assert.equal(route.requestBody, 'buffered')
+
+  // Unloading the plugin disposes every Host registration and removes both event listeners.
+  assert.equal(host.rootDisposers.length, 2)
+  for (const dispose of host.rootDisposers) dispose()
+  assert.equal(host.registered[0].disposed, true)
+  assert.equal(host.sections[0].disposed, true)
+  assert.equal(host.listeners.size, 0)
+})
+
+test('registration failures are logged and retried on the next config update', async () => {
+  const host = fakeHost()
+  const errors = []
+  host.ctx.logger = { error: (message, error) => { errors.push({ message, error }) } }
+  const register = host.ctx.mcpManager.register
+  let fail = true
+  host.ctx.mcpManager.register = (...args) => {
+    if (fail) throw new Error('duplicate server')
+    return register(...args)
+  }
+
+  apply(host.ctx, Config({}))
+  await settle()
+  assert.equal(errors.length, 1)
+  assert.match(errors[0].message, /failed to register/)
+  assert.equal(host.registered.length, 0)
+
+  fail = false
+  host.listeners.get('loader/volatile-update')()
+  await settle()
+  assert.equal(host.registered.length, 1)
+  for (const dispose of host.rootDisposers) dispose()
 })
 
 test('apply sends the credential template header when a token is stored and follows token presence changes', async () => {
@@ -380,6 +420,18 @@ test('the client bundle registers the bundle config card and drives save and tes
   await controller.test()
   assert.equal(fetchCalls.length, 3)
   assert.deepEqual(JSON.parse(fetchCalls[2].init.body), { url: 'https://notes.example.com/mcp', token: '', removeToken: true })
+
+  // Unknown error codes from a newer Host fall back to the generic unavailable message.
+  sandbox.fetch = async (url, init) => {
+    fetchCalls.push({ url, init })
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: false, error: { code: 'futureErrorCode', message: 'Boom' } }),
+    }
+  }
+  await controller.test()
+  assert.equal(controller.getSnapshot().feedback.key, 'unavailable')
 
   for (const dispose of disposers) dispose()
 })

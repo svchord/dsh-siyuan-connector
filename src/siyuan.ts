@@ -4,17 +4,8 @@
  */
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import manifest from '../package.json' with { type: 'json' }
-import type { SiYuanErrorCode, TestSuccess } from './shared'
+import { normalizeTokenValue, parseEndpointUrl, type SiYuanErrorCode, type TestSuccess } from './shared'
 
-/** Longest accepted MCP URL, matching the settings page input limit. */
-export const MAX_URL_LENGTH = 2048
-
-/** Longest accepted API token, matching the settings page input limit. */
-export const MAX_TOKEN_LENGTH = 4096
-
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
-// A token rides an HTTP header verbatim: printable ASCII without spaces is exactly what fetch accepts.
-const LEGAL_TOKEN = /^[!-~]+$/
 const PROBE_TIMEOUT_MS = 15_000
 const SESSION_CLOSE_TIMEOUT_MS = 2_000
 
@@ -42,20 +33,8 @@ export class SiYuanError extends Error {
  * @throws {SiYuanError} with code `invalidURL` when the address is refused.
  */
 export function parseEndpoint(value: string): URL {
-  const trimmed = value.trim()
-  if (trimmed === '' || trimmed.length > MAX_URL_LENGTH) {
-    throw new SiYuanError('Use a SiYuan MCP URL ending in /mcp.', 'invalidURL')
-  }
-  let endpoint: URL
-  try {
-    endpoint = new URL(trimmed)
-  } catch {
-    throw new SiYuanError('Enter a complete SiYuan MCP URL ending in /mcp.', 'invalidURL')
-  }
-  const allowedProtocol = endpoint.protocol === 'https:'
-    || (endpoint.protocol === 'http:' && LOOPBACK_HOSTS.has(endpoint.hostname))
-  if (!allowedProtocol || endpoint.username !== '' || endpoint.password !== '' || endpoint.search !== ''
-    || endpoint.hash !== '' || !endpoint.pathname.endsWith('/mcp')) {
+  const endpoint = parseEndpointUrl(value)
+  if (endpoint === undefined) {
     throw new SiYuanError('Use an HTTPS or local loopback HTTP SiYuan URL ending in /mcp, without credentials, query or fragment.', 'invalidURL')
   }
   return endpoint
@@ -69,8 +48,8 @@ export function parseEndpoint(value: string): URL {
  * @throws {SiYuanError} with code `invalidToken`.
  */
 export function normalizeToken(raw: string): string {
-  const token = raw.trim()
-  if (token.length > MAX_TOKEN_LENGTH || (token !== '' && !LEGAL_TOKEN.test(token))) {
+  const token = normalizeTokenValue(raw)
+  if (token === undefined) {
     throw new SiYuanError('Enter a valid SiYuan API token.', 'invalidToken')
   }
   return token

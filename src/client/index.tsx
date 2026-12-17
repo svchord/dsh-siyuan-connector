@@ -13,7 +13,7 @@ export const inject = ['slots', 'locale', 'configForms', 'remote', 'remote.crede
 
 function injectStyles(css: string): () => void {
   const element = document.createElement('style')
-  element.dataset.siyuanDshPlugin = 'settings'
+  element.dataset.dshSiyuanConnector = 'settings'
   element.textContent = css
   document.head.appendChild(element)
   return () => { element.remove() }

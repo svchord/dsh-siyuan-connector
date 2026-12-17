@@ -39,6 +39,7 @@ export const Config = z.object({
 
 /** Structural face of the Host context this plugin uses. */
 interface HostContext {
+  effect(callback: () => (() => void) | void, label?: string): void
   mcpManager: {
     register(serverName: string, entry: {
       transport: 'streamable-http'
@@ -69,7 +70,6 @@ interface HostScope {
  * re-register the server live. The token is optional: without one the server is registered with no auth header.
  * @param ctx - Context carrying the MCP manager, system prompt, and credential service.
  * @param config - Live endpoint and tool loading references.
- * @throws when another configured or registered server already uses the `siyuan` name, or the entry is invalid.
  */
 export function apply(ctx: HostContext, config: Config): void {
   let disposeServer: (() => void) | undefined
@@ -78,14 +78,20 @@ export function apply(ctx: HostContext, config: Config): void {
 
   const registerServer = (withToken: boolean): void => {
     disposeServer?.()
-    disposeServer = ctx.mcpManager.register(SERVER_NAME, {
-      transport: 'streamable-http',
-      url: config.url.get(),
-      // SiYuan's API token is optional; only send Authorization when one is stored.
-      headers: withToken ? { Authorization: `Token \${credential:${TOKEN_REF}}` } : {},
-      toolLoading: config.toolLoading.get(),
-    })
-    registeredWithToken = withToken
+    disposeServer = undefined
+    try {
+      disposeServer = ctx.mcpManager.register(SERVER_NAME, {
+        transport: 'streamable-http',
+        url: config.url.get(),
+        // SiYuan's API token is optional; only send Authorization when one is stored.
+        headers: withToken ? { Authorization: `Token \${credential:${TOKEN_REF}}` } : {},
+        toolLoading: config.toolLoading.get(),
+      })
+      registeredWithToken = withToken
+    } catch (error) {
+      registeredWithToken = undefined
+      ctx.logger?.error('siyuan: failed to register the MCP server', error)
+    }
   }
 
   const sync = (force: boolean): void => {
@@ -106,18 +112,28 @@ export function apply(ctx: HostContext, config: Config): void {
     )
   }
 
-  sync(true)
-  ctx.on('loader/volatile-update', () => { sync(true) })
-  ctx.on('credentials/reference-updated', (ref) => {
-    if (String(ref) === TOKEN_REF) sync(false)
-  })
+  ctx.effect(() => {
+    const stopVolatile = ctx.on('loader/volatile-update', () => { sync(true) })
+    const stopCredentials = ctx.on('credentials/reference-updated', (ref) => {
+      if (String(ref) === TOKEN_REF) sync(false)
+    })
+    sync(true)
+    return () => {
+      sequence++
+      stopVolatile()
+      stopCredentials()
+      disposeServer?.()
+      disposeServer = undefined
+      registeredWithToken = undefined
+    }
+  }, 'siyuan: connection')
 
   // Sections at one order sort by name, so `siyuan` follows every `mcp…` server section.
-  ctx.systemPrompt.section({
+  ctx.effect(() => ctx.systemPrompt.section({
     name: SERVER_NAME,
     order: ctx.systemPrompt.getSectionOrder('MCP_SERVERS'),
     text: GUIDANCE,
-  })
+  }), 'siyuan: model guidance')
 
   ctx.inject(['connection'], (scope) => {
     scope.effect(

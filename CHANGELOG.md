@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0
+
+### Bug Fixes
+
+* 插件卸载时通过 `ctx.effect` 释放 MCP 服务器注册、系统提示词段与事件监听，测试路由也随注入作用域撤销。
+* 设置页收到未知的 Host 错误码时回退为 `unavailable`，并清理未使用的样式和过时的 DOM 标识。
+* 修正 `package.json` 中的仓库、主页与 issue 链接。
+
+### Refactors
+
+* 将 URL/Token 校验常量、纯函数与错误码列表统一到 `src/shared.ts`，Host 测试路由与设置页共用同一套规则。
+* MCP 服务器注册失败改为记录日志并在下次配置或凭据变化时重试，避免异步凭据读取抛出未处理异常。
+
 ## 0.5.2
 
 ### Features

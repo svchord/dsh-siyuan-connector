@@ -2,8 +2,8 @@
  * Host fetch route backing the settings page's "Test connection" action. The connection layer exposes registered
  * `/api` routes to the authenticated owner only; the route never returns the stored token, only a probe result.
  */
-import { MAX_TOKEN_LENGTH, MAX_URL_LENGTH, normalizeToken, parseEndpoint, SiYuanError, testConnection } from './siyuan'
-import { TOKEN_REF, TEST_ROUTE, type TestResponse } from './shared'
+import { normalizeToken, parseEndpoint, SiYuanError, testConnection } from './siyuan'
+import { MAX_TOKEN_LENGTH, MAX_URL_LENGTH, TEST_ROUTE, TOKEN_REF, type TestResponse } from './shared'
 
 /** Structural face of the connection service needed to register one fetch route. */
 export interface RouteConnection {

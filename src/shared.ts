@@ -15,6 +15,51 @@ export const TOKEN_REF = 'SIYUAN_API_TOKEN'
 /** Host fetch route used by the settings page's "Test connection" action. */
 export const TEST_ROUTE = '/api/dsh-siyuan-connector/test'
 
+/** Longest accepted MCP URL, enforced by both the Host route and the settings form. */
+export const MAX_URL_LENGTH = 2048
+
+/** Longest accepted API token, enforced by both the Host route and the settings form. */
+export const MAX_TOKEN_LENGTH = 4096
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+// A token rides an HTTP header verbatim: printable ASCII without spaces is exactly what fetch accepts.
+const LEGAL_TOKEN = /^[!-~]+$/
+
+/**
+ * Validate a SiYuan MCP endpoint: HTTPS anywhere, or plain HTTP on a loopback host, with no credentials, query, or
+ * fragment, and a path ending in `/mcp`.
+ * @param value - candidate endpoint text.
+ * @returns the parsed endpoint, or undefined when refused.
+ */
+export function parseEndpointUrl(value: string): URL | undefined {
+  const trimmed = value.trim()
+  if (trimmed === '' || trimmed.length > MAX_URL_LENGTH) return undefined
+  let endpoint: URL
+  try {
+    endpoint = new URL(trimmed)
+  } catch {
+    return undefined
+  }
+  const allowedProtocol = endpoint.protocol === 'https:'
+    || (endpoint.protocol === 'http:' && LOOPBACK_HOSTS.has(endpoint.hostname))
+  if (!allowedProtocol || endpoint.username !== '' || endpoint.password !== '' || endpoint.search !== ''
+    || endpoint.hash !== '' || !endpoint.pathname.endsWith('/mcp')) {
+    return undefined
+  }
+  return endpoint
+}
+
+/**
+ * Trim and validate an optional API token.
+ * @param raw - token text supplied by the settings page or the credential store.
+ * @returns the trimmed token (`''` means unauthenticated), or undefined when invalid.
+ */
+export function normalizeTokenValue(raw: string): string | undefined {
+  const token = raw.trim()
+  if (token.length > MAX_TOKEN_LENGTH || (token !== '' && !LEGAL_TOKEN.test(token))) return undefined
+  return token
+}
+
 /** Supported MCP tool loading modes, matching the shared MCP manager. */
 export const TOOL_LOADING_MODES = ['eager', 'on-demand'] as const
 
@@ -22,15 +67,28 @@ export const TOOL_LOADING_MODES = ['eager', 'on-demand'] as const
 export type ToolLoading = (typeof TOOL_LOADING_MODES)[number]
 
 /** Error codes the settings page knows how to explain. */
-export type SiYuanErrorCode =
-  | 'invalidURL'
-  | 'invalidToken'
-  | 'changedURL'
-  | 'denied'
-  | 'timeout'
-  | 'unreachable'
-  | 'noExposedTools'
-  | 'unavailable'
+export const SIYUAN_ERROR_CODES = [
+  'invalidURL',
+  'invalidToken',
+  'changedURL',
+  'denied',
+  'timeout',
+  'unreachable',
+  'noExposedTools',
+  'unavailable',
+] as const
+
+/** Error code returned by the Host test route. */
+export type SiYuanErrorCode = (typeof SIYUAN_ERROR_CODES)[number]
+
+/**
+ * Runtime guard for error codes crossing the Host/client boundary.
+ * @param value - untrusted reply field.
+ * @returns whether the value is one of the known error codes.
+ */
+export function isSiYuanErrorCode(value: unknown): value is SiYuanErrorCode {
+  return typeof value === 'string' && (SIYUAN_ERROR_CODES as readonly string[]).includes(value)
+}
 
 /** Result of a successful connection test. */
 export interface TestSuccess {

@@ -18,7 +18,7 @@ import {
   SegmentedControl,
   Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { DEFAULT_URL, type ToolLoading } from '../shared'
+import { DEFAULT_URL, MAX_TOKEN_LENGTH, type ToolLoading } from '../shared'
 import { isDirty, type SettingsController } from './controller'
 import type { Translate } from './context'
 
@@ -143,7 +143,7 @@ export function SettingsCard({ t, controller }: SettingsCardProps) {
               type="password"
               autoComplete="new-password"
               spellCheck={false}
-              maxLength={4096}
+              maxLength={MAX_TOKEN_LENGTH}
               placeholder={state.tokenConfigured ? t('savedToken') : t('tokenPlaceholder')}
               value={state.tokenInput}
               disabled={!editable || state.removeToken}
