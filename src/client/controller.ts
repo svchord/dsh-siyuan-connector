@@ -14,7 +14,7 @@ import {
   type TestResponse,
   type ToolLoading,
 } from '../shared'
-import type { ClientContext, ConfigSnapshot } from './context'
+import type { ClientContext, ConfigSnapshot, SettingsPathOp } from './context'
 import type { MessageKey } from './locales'
 
 /** Settings namespace exposed by the Host plugin (the profile entry id). */
@@ -66,6 +66,11 @@ export function normalizeUrl(value: string): string | undefined {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function credentialAccepted(result: unknown): boolean {
+  if (result === false) return false
+  return !(isRecord(result) && result.ok === false)
 }
 
 function decodeSettings(snapshot: ConfigSnapshot): SettingsValues {
@@ -262,12 +267,22 @@ export class SettingsController {
     }
     const { url, token } = validated
     const toolLoading = this.state.draftToolLoading
-    const ops: Array<{ op: 'set'; path: string[]; value: string }> = []
-    const savedUrl = normalizeUrl(this.state.saved.url) ?? this.state.saved.url
-    if (url !== savedUrl) ops.push({ op: 'set', path: ['url'], value: url })
-    if (toolLoading !== this.state.saved.toolLoading) ops.push({ op: 'set', path: ['toolLoading'], value: toolLoading })
+    const previous: SettingsValues = { ...this.state.saved }
+    const ops: SettingsPathOp[] = []
+    const rollbackOps: SettingsPathOp[] = []
+    const savedUrl = normalizeUrl(previous.url) ?? previous.url
+    if (url !== savedUrl) {
+      ops.push({ op: 'set', path: ['url'], value: url })
+      rollbackOps.push({ op: 'set', path: ['url'], value: previous.url })
+    }
+    if (toolLoading !== previous.toolLoading) {
+      ops.push({ op: 'set', path: ['toolLoading'], value: toolLoading })
+      rollbackOps.push({ op: 'set', path: ['toolLoading'], value: previous.toolLoading })
+    }
+    const removeToken = this.state.removeToken
 
     this.setState({ busy: 'saving', feedback: null })
+    let configApplied = false
     try {
       if (ops.length > 0) {
         const accepted = await this.scopeForm.mutate(ops)
@@ -275,36 +290,72 @@ export class SettingsController {
           if (!this.disposed) this.setState({ feedback: { tone: 'error', key: 'saveFailed' } })
           return
         }
+        configApplied = true
       }
-      if (this.disposed) return
-      // The config namespace may already hold the new URL and tool loading; reflect that even if the token write fails.
-      const saved: SettingsValues = { url, toolLoading }
-      this.setState({ saved, draftUrl: url, draftToolLoading: toolLoading })
 
-      let tokenStored = true
-      if (this.state.removeToken) {
-        await this.remote.credentials.unset(TOKEN_REF)
-      } else if (token !== '') {
-        await this.remote.credentials.set(TOKEN_REF, token)
-        const view = await this.fetchCredential()
-        tokenStored = view === undefined || view.configured
-      }
-      if (this.disposed) return
+      const tokenStored = await this.writeToken(token, removeToken)
       if (!tokenStored) {
-        this.setState({ feedback: { tone: 'error', key: 'saveFailed' } })
-        await this.refreshCredential()
+        if (configApplied) await this.rollbackConfig(rollbackOps)
+        if (!this.disposed) {
+          this.syncFromScope()
+          this.setState({ feedback: { tone: 'error', key: 'saveFailed' } })
+          await this.refreshCredential()
+        }
         return
       }
-      this.setState({
-        tokenInput: '',
-        removeToken: false,
-        feedback: { tone: 'success', key: 'saved' },
-      })
-      await this.refreshCredential()
+
+      if (!this.disposed) {
+        const saved: SettingsValues = { url, toolLoading }
+        this.setState({
+          saved,
+          draftUrl: url,
+          draftToolLoading: toolLoading,
+          tokenInput: '',
+          removeToken: false,
+          feedback: { tone: 'success', key: 'saved' },
+        })
+        await this.refreshCredential()
+      }
     } catch {
-      if (!this.disposed) this.setState({ feedback: { tone: 'error', key: 'saveFailed' } })
+      // Compensate the config write so a failed credential write never leaves half-applied settings.
+      if (configApplied) await this.rollbackConfig(rollbackOps)
+      if (!this.disposed) {
+        this.syncFromScope()
+        this.setState({ feedback: { tone: 'error', key: 'saveFailed' } })
+        await this.refreshCredential()
+      }
     } finally {
       if (!this.disposed) this.setState({ busy: null })
+    }
+  }
+
+  private async writeToken(token: string, remove: boolean): Promise<boolean> {
+    if (remove) {
+      const result = await this.remote.credentials.unset(TOKEN_REF)
+      return credentialAccepted(result)
+    }
+    if (token === '') return true
+    const result = await this.remote.credentials.set(TOKEN_REF, token)
+    if (!credentialAccepted(result)) return false
+    const view = await this.fetchCredential()
+    if (view === undefined || view.configured) return true
+    // The store still reports no token after a successful acknowledgement: remove the write before rolling back config.
+    if (!this.state.tokenConfigured) {
+      try {
+        await this.remote.credentials.unset(TOKEN_REF)
+      } catch {
+        // Preserve the original save failure.
+      }
+    }
+    return false
+  }
+
+  private async rollbackConfig(ops: readonly SettingsPathOp[]): Promise<boolean> {
+    if (ops.length === 0) return true
+    try {
+      return await this.scopeForm.mutate(ops)
+    } catch {
+      return false
     }
   }
 

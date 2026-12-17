@@ -320,7 +320,19 @@ test('the client bundle registers the bundle config card and drives save and tes
   const scope = {
     getSnapshot: () => scopeState,
     subscribe: () => () => {},
-    mutate: async (ops, revision) => { mutations.push({ ops, revision }); return true },
+    mutate: async (ops, revision) => {
+      mutations.push({ ops, revision })
+      for (const op of ops) {
+        if (op.op === 'set') {
+          scopeState.value = { ...scopeState.value, [op.path[0]]: op.value }
+        } else {
+          const next = { ...scopeState.value }
+          delete next[op.path[0]]
+          scopeState.value = next
+        }
+      }
+      return true
+    },
   }
   let described = false
   const ctx = {
@@ -432,6 +444,46 @@ test('the client bundle registers the bundle config card and drives save and tes
   }
   await controller.test()
   assert.equal(controller.getSnapshot().feedback.key, 'unavailable')
+
+  // A failed credential write must roll back the config write instead of leaving a half-applied save.
+  controller.discard()
+  const credentialApi = ctx.remote.credentials
+  const originalSet = credentialApi.set
+  credentialApi.set = async (ref, value) => {
+    credentialWrites.push({ kind: 'set', ref, value })
+    throw new Error('credential store refused the write')
+  }
+  const mutationsBeforeSetFailure = mutations.length
+  controller.setUrl('https://rollback.example.com/mcp')
+  controller.setToken('replacement-token')
+  await controller.save()
+  assert.equal(controller.getSnapshot().feedback.key, 'saveFailed')
+  assert.equal(controller.getSnapshot().saved.url, 'https://notes.example.com/mcp')
+  assert.equal(controller.getSnapshot().draftUrl, 'https://rollback.example.com/mcp')
+  assert.equal(controller.getSnapshot().tokenInput, 'replacement-token')
+  assert.equal(scopeState.value.url, 'https://notes.example.com/mcp')
+  assert.deepEqual(JSON.parse(JSON.stringify(mutations.slice(mutationsBeforeSetFailure).map((entry) => entry.ops))), [
+    [{ op: 'set', path: ['url'], value: 'https://rollback.example.com/mcp' }],
+    [{ op: 'set', path: ['url'], value: 'https://notes.example.com/mcp' }],
+  ])
+  credentialApi.set = originalSet
+
+  // A refused token removal also rolls back the config and keeps the removal checkbox staged for retry.
+  controller.discard()
+  const originalUnset = credentialApi.unset
+  credentialApi.unset = async (ref) => {
+    credentialWrites.push({ kind: 'unset', ref })
+    return { ok: false }
+  }
+  controller.setUrl('https://rollback-remove.example.com/mcp')
+  controller.setRemoveToken(true)
+  await controller.save()
+  assert.equal(controller.getSnapshot().feedback.key, 'saveFailed')
+  assert.equal(controller.getSnapshot().saved.url, 'https://notes.example.com/mcp')
+  assert.equal(controller.getSnapshot().draftUrl, 'https://rollback-remove.example.com/mcp')
+  assert.equal(controller.getSnapshot().removeToken, true)
+  assert.equal(scopeState.value.url, 'https://notes.example.com/mcp')
+  credentialApi.unset = originalUnset
 
   for (const dispose of disposers) dispose()
 })
