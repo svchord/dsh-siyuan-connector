@@ -114,9 +114,8 @@ pnpm typecheck    # tsc -p tsconfig.json && tsc -p tsconfig.client.json
 
 ## 致谢与版本记录
 
-本插件源自 [siyuan-note/siyuan-dsh-plugin](https://github.com/siyuan-note/siyuan-dsh-plugin) v0.3.0（上游 commit c59488f），已移植到 DeepSeek Harness `0.3.0-rc.3`。当前仓库：[svchord/dsh-siyuan-connector](https://github.com/svchord/dsh-siyuan-connector)，当前版本 `0.6.0`。
+本插件源自 [siyuan-note/siyuan-dsh-plugin](https://github.com/siyuan-note/siyuan-dsh-plugin) v0.3.0（上游 commit c59488f），已移植到 DeepSeek Harness `0.3.0-rc.3`。当前仓库：[svchord/dsh-siyuan-connector](https://github.com/svchord/dsh-siyuan-connector)，当前版本 `0.5.2`。
 
-- **0.6.0**：将 URL/Token 校验与错误码守卫集中到 `src/shared.ts`；Host 资源（MCP 服务器注册、系统提示词段、事件监听与测试路由）统一通过 `ctx.effect` 注册并在卸载时释放；设置页收到未知测试错误码时回退为 `unavailable`；服务器注册失败改为记录日志并在下次更新时重试；修正包元数据仓库链接。
 - **0.5.2**：API Token 变为可选——未存储 Token 时注册不带 `Authorization` 头的 MCP 服务器，允许空 Token 测试连接，并支持在勾选「保存时移除 Token」时直接测试免鉴权连接；新增无 Token 状态下的测试连接与 Token 增删切换测试。
 - **0.5.1**：构建脚本从 esbuild 自定义脚本迁移到 `tsdown`（Rolldown），与官方 DSH 包构建工具保持一致；产物路径、格式和运行时行为不变。
 - **0.5.0**：源码改用 TypeScript（`src/**/*.ts(x)`，构建到 `lib/`）；新增基于 DSH 基础组件的浏览器设置页（MCP 地址、存入 DSH 凭据 `SIYUAN_API_TOKEN` 的 API Token、工具加载方式、测试连接），`url`/`toolLoading` 改为易变配置，新增需认证的 Host 测试路由与 8 种界面语言。

@@ -114,9 +114,8 @@ The repository uses Conventional Commits and release-please for versioning and c
 
 ## Credits
 
-Derived from [siyuan-note/siyuan-dsh-plugin](https://github.com/siyuan-note/siyuan-dsh-plugin) v0.3.0 (upstream commit c59488f), ported to DeepSeek Harness `0.3.0-rc.3`. Maintained at [svchord/dsh-siyuan-connector](https://github.com/svchord/dsh-siyuan-connector) at version `0.6.0`.
+Derived from [siyuan-note/siyuan-dsh-plugin](https://github.com/siyuan-note/siyuan-dsh-plugin) v0.3.0 (upstream commit c59488f), ported to DeepSeek Harness `0.3.0-rc.3`. Maintained at [svchord/dsh-siyuan-connector](https://github.com/svchord/dsh-siyuan-connector) at version `0.5.2`.
 
-- **0.6.0** — shared URL/token validation and error-code guards in `src/shared.ts`; Host resources (MCP server registration, system-prompt section, event listeners, and the test route) are now registered through `ctx.effect` so unloading disposes them; unknown test error codes fall back to `unavailable`; registration failures are logged and retried; package metadata points at this repository.
 - **0.5.2** — API token is now optional: without a stored token the MCP server registers with no `Authorization` header, connection tests accept an empty token, and testing works while **Remove token on save** is ticked; added tests for the no-token path and token presence toggling.
 - **0.5.1** — build moved from the esbuild script to `tsdown` (Rolldown), matching official DSH packages; output paths, formats, and runtime behavior are unchanged.
 - **0.5.0** — rewritten in TypeScript (`src/**/*.ts(x)`, built to `lib/`); added the browser settings page using DSH primitives (MCP URL, API token stored in DSH credentials as `SIYUAN_API_TOKEN`, tool loading, Test connection), volatile `url`/`toolLoading` config, the authenticated Host test route, and eight interface languages.
