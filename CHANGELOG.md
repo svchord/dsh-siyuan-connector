@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/svchord/dsh-siyuan-connector/compare/v0.6.0...v0.6.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* make settings save atomic with config rollback ([78b5958](https://github.com/svchord/dsh-siyuan-connector/commit/78b5958ea4edd6f8e98389452d289685d39f52273d32a4bd7e916c352a3e15f5))
+
 ## [0.6.0](https://github.com/svchord/dsh-siyuan-connector/compare/v0.5.2...v0.6.0) (2026-12-17)
 
 
