@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/svchord/dsh-siyuan-connector/compare/v0.5.2...v0.6.0) (2026-12-17)
+
+
+### Features
+
+* centralize validation and dispose host resources on unload ([4f89e4a](https://github.com/svchord/dsh-siyuan-connector/commit/4f89e4aa07ce329c20ee5de137837709a7046ef5e8ebe366166d3c2d5888f169))
+
 ## 0.5.2
 
 ### Features
