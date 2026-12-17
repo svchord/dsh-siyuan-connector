@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/svchord/dsh-siyuan-connector/compare/v0.6.1...v0.6.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **ci:** exempt DSH rc packages from release-age policy ([6f24747](https://github.com/svchord/dsh-siyuan-connector/commit/6f24747107e7fc19a761471c8cbbdc4b37bf07511237ba425e7fff6a8c6383c7))
+
 ## [0.6.1](https://github.com/svchord/dsh-siyuan-connector/compare/v0.6.0...v0.6.1) (2026-12-17)
 
 
