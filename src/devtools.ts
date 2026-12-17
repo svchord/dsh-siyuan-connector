@@ -25,8 +25,6 @@ export interface ResolveDevtoolsOptions {
   entry?: string
   /** Process environment inspected for {@link DEVTOOLS_ENTRY_ENV}. */
   env?: NodeJS.ProcessEnv
-  /** Platform used for the npx fallback; defaults to the running platform. */
-  platform?: NodeJS.Platform
   /** File existence probe. */
   exists?: (path: string) => boolean
   /** Optional package resolver returning the built MCP entry. */
@@ -126,9 +124,11 @@ export function resolveDevtoolsLaunch(options: ResolveDevtoolsOptions = {}): Dev
   const fromPackage = fromEntry(installed)
   if (fromPackage !== undefined) return fromPackage
 
-  const platform = options.platform ?? process.platform
+  // Use the bare `npx` command on every platform: DSH's MCP transport spawns through cross-spawn, which resolves
+  // `npx.cmd` / `npx.exe` from PATH on Windows. Hardcoding `npx.cmd` breaks Node distributions that only ship
+  // `npx.exe` (such as nvm-windows installs), where the same PATH lookup succeeds for `npx`.
   return {
-    command: platform === 'win32' ? 'npx.cmd' : 'npx',
+    command: 'npx',
     args: ['-y', '-p', 'siyuan-devtools@latest', 'siyuan-devtools-mcp'],
     env: { SIYUAN_DEVTOOLS_TARGET: 'electron' },
   }

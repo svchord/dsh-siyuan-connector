@@ -33,15 +33,12 @@ describe('developer tools launch resolution', () => {
     assert.deepEqual(installed.args, ['C:\\package\\dist\\bin\\siyuan-devtools-mcp.js'])
   })
 
-  it('falls back to npx with the package bin when no entry is available', () => {
-    const win = resolveDevtoolsLaunch({ entry: '', env: {}, platform: 'win32', resolvePackage: () => undefined })
-    assert.deepEqual(win, {
-      command: 'npx.cmd',
+  it('falls back to bare npx with the package bin when no entry is available', () => {
+    const fallback = resolveDevtoolsLaunch({ entry: '', env: {}, resolvePackage: () => undefined })
+    assert.deepEqual(fallback, {
+      command: 'npx',
       args: ['-y', '-p', 'siyuan-devtools@latest', 'siyuan-devtools-mcp'],
       env: { SIYUAN_DEVTOOLS_TARGET: 'electron' },
     })
-
-    const posix = resolveDevtoolsLaunch({ entry: '', env: {}, platform: 'linux', resolvePackage: () => undefined })
-    assert.equal(posix.command, 'npx')
   })
 })
