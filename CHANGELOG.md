@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.0](https://github.com/svchord/dsh-siyuan-connector/compare/v0.7.0...v0.8.0) (2026-12-18)
+
+
+### Features
+
+* bundle siyuan-devtools and add copyable developer tools diagnostics ([bf56122](https://github.com/svchord/dsh-siyuan-connector/commit/bf561228b412ba93732b1011b62cc02ff0e365da5e939518153ad2c10b779bd1))
+
+
+### Bug Fixes
+
+* update siyuan-devtools to 0.5.0 ([205c8bf](https://github.com/svchord/dsh-siyuan-connector/commit/205c8bf02ef53251853c0ad58943d1390c72225f8eae7d09f5096adf28f46363))
+* use bare npx for developer tools fallback on Windows ([c633e01](https://github.com/svchord/dsh-siyuan-connector/commit/c633e01daf07a29533566d92df308d45e9f1b98b3ee67c64ea1a1503ad4ccd20))
+
 ## [0.7.0](https://github.com/svchord/dsh-siyuan-connector/compare/v0.6.2...v0.7.0) (2026-12-17)
 
 
