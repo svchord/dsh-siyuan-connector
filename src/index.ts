@@ -21,6 +21,8 @@ import { registerDevtoolsTestRoute, registerTestRoute } from './settings-route.t
 
 /** Runtime configuration schema for the SiYuan plugin; all fields are volatile and edited from its settings page. */
 export interface Config {
+  /** Whether the built-in SiYuan MCP server is registered. */
+  enabled: Volatile<boolean>
   /** Streamable HTTP MCP endpoint; defaults to SiYuan's local endpoint. */
   url: Volatile<string>
   /** `on-demand` keeps SiYuan's tools hidden from each agent until it loads them; `eager` sends all of them. */
@@ -29,7 +31,7 @@ export interface Config {
   devtoolsEnabled: Volatile<boolean>
   /** `on-demand` keeps developer tools hidden until an agent loads them; `eager` sends all of them. */
   devtoolsToolLoading: Volatile<ToolLoading>
-  /** Optional absolute path to siyuan-devtools-mcp.js; empty resolves the package or npx. */
+  /** Optional absolute path to siyuan-devtools-mcp.js; empty uses the bundled package. */
   devtoolsEntry: Volatile<string>
 }
 
@@ -46,6 +48,9 @@ const GUIDANCE = 'Tools named `mcp__siyuan__*` come from the SiYuan plugin. In u
 
 /** Settings-exposed configuration of the SiYuan plugin. */
 export const Config = z.object({
+  enabled: z.boolean().default(true)
+    .description('Whether to register the SiYuan built-in MCP server.')
+    .volatile(),
   url: z.string().default(DEFAULT_URL)
     .description('SiYuan MCP endpoint; an HTTPS address or a local loopback HTTP address ending in /mcp.')
     .volatile(),
@@ -59,14 +64,15 @@ export const Config = z.object({
     .description('Whether SiYuan developer tools load eagerly or on demand.')
     .volatile(),
   devtoolsEntry: z.string().default('')
-    .description('Optional absolute path to siyuan-devtools-mcp.js; empty uses the installed package or npx.')
+    .description('Optional absolute path to siyuan-devtools-mcp.js; empty uses the bundled package.')
     .volatile(),
 })
 
 /**
  * Register the SiYuan server, its naming guidance, and the settings-page test route; all are withdrawn when the
- * plugin unloads. Edits to the volatile `url` or `toolLoading` fields, and adding or removing the stored API token,
- * re-register the server live. The token is optional: without one the server is registered with no auth header.
+ * plugin unloads. Edits to the volatile `enabled`, `url`, or `toolLoading` fields, and adding or removing the stored
+ * API token, re-register or unregister the server live. The token is optional: without one the server is registered
+ * with no auth header.
  * @param ctx - Context carrying the MCP manager, system prompt, and credential service.
  * @param config - Live endpoint and tool loading references.
  */
@@ -79,6 +85,8 @@ export function apply(ctx: Context, config: Config): void {
   const registerServer = (withToken: boolean): void => {
     disposeServer?.()
     disposeServer = undefined
+    registeredWithToken = undefined
+    if (!config.enabled.get()) return
     try {
       disposeServer = ctx.mcpManager.register(SERVER_NAME, {
         transport: 'streamable-http',
@@ -104,6 +112,10 @@ export function apply(ctx: Context, config: Config): void {
         entry: config.devtoolsEntry.get(),
         env: process.env,
       })
+      if (launch === undefined) {
+        ctx.logger.error('siyuan: bundled siyuan-devtools package entry could not be resolved; reinstall the plugin or set devtoolsEntry')
+        return
+      }
       disposeDevtools = ctx.mcpManager.register(DEVTOOLS_SERVER_NAME, {
         transport: 'stdio',
         command: launch.command,

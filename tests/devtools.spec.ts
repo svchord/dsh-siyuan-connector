@@ -23,23 +23,26 @@ describe('developer tools launch resolution', () => {
       env: { SIYUAN_DEVTOOLS_MCP_ENTRY: 'C:\\environment\\siyuan-devtools-mcp.js' },
       resolvePackage: () => 'C:\\package\\dist\\bin\\siyuan-devtools-mcp.js',
     })
+    assert.ok(fromEnv)
     assert.equal(fromEnv.source, 'env')
     assert.deepEqual(fromEnv.args, ['C:\\environment\\siyuan-devtools-mcp.js'])
   })
 
-  it('uses an installed package entry before falling back to npx', () => {
+  it('uses the bundled package entry when no override is configured', () => {
     const installed = resolveDevtoolsLaunch({
       entry: '',
       env: {},
       resolvePackage: () => 'C:\\package\\dist\\bin\\siyuan-devtools-mcp.js',
     })
+    assert.ok(installed)
     assert.equal(installed.command, process.execPath)
     assert.equal(installed.source, 'package')
     assert.deepEqual(installed.args, ['C:\\package\\dist\\bin\\siyuan-devtools-mcp.js'])
   })
 
-  it('resolves the bundled siyuan-devtools dependency without npx by default', () => {
+  it('resolves the bundled siyuan-devtools dependency by default', () => {
     const launch = resolveDevtoolsLaunch({ entry: '', env: {} })
+    assert.ok(launch)
     assert.equal(launch.source, 'package')
     assert.equal(launch.command, process.execPath)
     assert.equal(launch.args.length, 1)
@@ -47,14 +50,8 @@ describe('developer tools launch resolution', () => {
     assert.equal(existsSync(launch.args[0]), true)
   })
 
-  it('falls back to bare npx with the package bin when no entry is available', () => {
-    const fallback = resolveDevtoolsLaunch({ entry: '', env: {}, resolvePackage: () => undefined })
-    assert.deepEqual(fallback, {
-      command: 'npx',
-      args: ['-y', '-p', 'siyuan-devtools@latest', 'siyuan-devtools'],
-      env: { SIYUAN_DEVTOOLS_TARGET: 'electron' },
-      source: 'npx',
-    })
+  it('returns undefined instead of falling back to npx when the bundled entry is unavailable', () => {
+    assert.equal(resolveDevtoolsLaunch({ entry: '', env: {}, resolvePackage: () => undefined }), undefined)
   })
 })
 

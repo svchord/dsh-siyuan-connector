@@ -103,6 +103,7 @@ function fakeHost(storedToken) {
 const settle = () => new Promise((resolve) => { setTimeout(resolve, 0) })
 
 function liveConfig(url, toolLoading = 'on-demand', options = {}) {
+  let enabled = options.enabled ?? true
   let currentUrl = url
   let currentLoading = toolLoading
   let devtoolsEnabled = options.devtoolsEnabled ?? true
@@ -110,12 +111,14 @@ function liveConfig(url, toolLoading = 'on-demand', options = {}) {
   let devtoolsEntry = options.devtoolsEntry ?? DEVTOOLS_ENTRY
   return {
     config: {
+      enabled: { get: () => enabled },
       url: { get: () => currentUrl },
       toolLoading: { get: () => currentLoading },
       devtoolsEnabled: { get: () => devtoolsEnabled },
       devtoolsToolLoading: { get: () => devtoolsToolLoading },
       devtoolsEntry: { get: () => devtoolsEntry },
     },
+    setEnabled(next) { enabled = next },
     setUrl(next) { currentUrl = next },
     setToolLoading(next) { currentLoading = next },
     setDevtoolsEnabled(next) { devtoolsEnabled = next },
@@ -141,6 +144,7 @@ describe('dsh-siyuan-connector host plugin', () => {
   it('Config exposes volatile connection and developer tools defaults like an official MCP connector', () => {
     assert.equal(name, 'siyuan')
     assert.deepEqual(hostInject, ['mcpManager', 'mcpClientHost', 'systemPrompt', 'credentials'])
+    assert.equal(Config.dict.enabled.meta.volatile, true)
     assert.equal(Config.dict.url.meta.volatile, true)
     assert.equal(Config.dict.toolLoading.meta.volatile, true)
     assert.equal(Config.dict.devtoolsEnabled.meta.volatile, true)
@@ -148,6 +152,7 @@ describe('dsh-siyuan-connector host plugin', () => {
     assert.equal(Config.dict.devtoolsEntry.meta.volatile, true)
 
     const defaults = Config({})
+    assert.equal(defaults.enabled.get(), true)
     assert.equal(defaults.url.get(), DEFAULT_URL)
     assert.equal(defaults.toolLoading.get(), 'on-demand')
     assert.equal(defaults.devtoolsEnabled.get(), true)
@@ -155,12 +160,14 @@ describe('dsh-siyuan-connector host plugin', () => {
     assert.equal(defaults.devtoolsEntry.get(), '')
 
     const custom = Config({
+      enabled: false,
       url: 'https://notes.example.com/mcp',
       toolLoading: 'eager',
       devtoolsEnabled: false,
       devtoolsToolLoading: 'eager',
       devtoolsEntry: DEVTOOLS_ENTRY,
     })
+    assert.equal(custom.enabled.get(), false)
     assert.equal(custom.url.get(), 'https://notes.example.com/mcp')
     assert.equal(custom.toolLoading.get(), 'eager')
     assert.equal(custom.devtoolsEnabled.get(), false)
@@ -223,6 +230,31 @@ describe('dsh-siyuan-connector host plugin', () => {
 
     assert.equal(host.registered.length, 1)
     assert.equal(host.registered[0].serverName, 'siyuan')
+  })
+
+  it('built-in SiYuan registration can be disabled and re-enabled independently of developer tools', async () => {
+    const host = fakeHost()
+    const live = liveConfig(DEFAULT_URL)
+    apply(host.ctx, live.config)
+    await settle()
+
+    live.setEnabled(false)
+    host.listeners.get('loader/volatile-update')()
+    await settle()
+    assert.equal(registrationsFor(host, 'siyuan')[0].disposed, true)
+    assert.equal(registrationsFor(host, 'siyuan').length, 1)
+    assert.equal(registrationsFor(host, 'siyuan-devtools').at(-1).disposed, false)
+
+    live.setEnabled(true)
+    host.listeners.get('loader/volatile-update')()
+    await settle()
+    const siyuanRegistrations = registrationsFor(host, 'siyuan')
+    assert.equal(siyuanRegistrations.length, 2)
+    assert.equal(siyuanRegistrations[0].disposed, true)
+    assert.equal(siyuanRegistrations[1].disposed, false)
+    assert.equal(registrationsFor(host, 'siyuan-devtools').at(-1).disposed, false)
+
+    for (const dispose of host.rootDisposers) dispose()
   })
 
   it('registration failures are logged and retried on the next config update', async () => {
@@ -745,6 +777,23 @@ describe('dsh-siyuan-connector host plugin', () => {
     assert.equal(controller.getSnapshot().connection.removeToken, true)
     assert.equal(scopeState.value.url, 'https://notes.example.com/mcp')
     credentialApi.unset = originalUnset
+
+    // The built-in SiYuan server can be enabled or disabled independently from the developer tools tab.
+    controller.discardConnection()
+    const mutationsBeforeDisable = mutations.length
+    controller.setEnabled(false)
+    assert.equal(controller.getSnapshot().connection.draftEnabled, false)
+    await controller.saveConnection()
+    assert.equal(controller.getSnapshot().connection.feedback.key, 'saved')
+    assert.deepEqual(JSON.parse(JSON.stringify(mutations.slice(mutationsBeforeDisable).map((entry) => entry.ops))), [[
+      { op: 'set', path: ['enabled'], value: false },
+    ]])
+    assert.equal(controller.getSnapshot().saved.enabled, false)
+    assert.equal(scopeState.value.enabled, false)
+    controller.setEnabled(true)
+    await controller.saveConnection()
+    assert.equal(controller.getSnapshot().saved.enabled, true)
+    assert.equal(scopeState.value.enabled, true)
 
     // Developer tools tab fields are saved independently, with the entry path trimmed and dedicated feedback.
     controller.discardConnection()

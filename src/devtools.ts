@@ -1,6 +1,6 @@
 /**
  * Resolve how to launch the SiYuan developer tools stdio MCP server. The plugin prefers an explicit entry path,
- * then `SIYUAN_DEVTOOLS_MCP_ENTRY`, then an installed `siyuan-devtools` package, and finally falls back to npx.
+ * then `SIYUAN_DEVTOOLS_MCP_ENTRY`, and otherwise uses the bundled `siyuan-devtools` package entry.
  */
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -10,7 +10,7 @@ import { DEVTOOLS_ENTRY_ENV, type TestSuccess } from './shared.ts'
 import { SiYuanError } from './siyuan.ts'
 
 /** How the developer tools launch was resolved. */
-export type DevtoolsLaunchSource = 'entry' | 'env' | 'package' | 'npx'
+export type DevtoolsLaunchSource = 'entry' | 'env' | 'package'
 
 /** Launch parameters for the developer tools MCP child process. */
 export interface DevtoolsLaunch {
@@ -121,6 +121,17 @@ export async function testDevtoolsConnection(
   callerSignal?.throwIfAborted()
 
   const launch = resolveDevtoolsLaunch({ entry })
+  if (launch === undefined) {
+    throw new SiYuanError(
+      'The bundled siyuan-devtools package entry could not be resolved. Reinstall dsh-siyuan-connector or set a developer tools entry.',
+      'devtoolsFailed',
+      clipDiagnostic([
+        'launch.source: package',
+        'bundledPackage: false',
+        `entry: ${entry === '' ? '(empty)' : entry}`,
+      ].join('\n')),
+    )
+  }
   const launchLines = formatLaunch(launch)
   const configInput = {
     transport: 'stdio' as const,
@@ -194,9 +205,9 @@ export async function testDevtoolsConnection(
 /**
  * Choose the command and arguments used to register the developer tools MCP server.
  * @param options - optional overrides for tests.
- * @returns executable, arguments, environment, and resolution source for the stdio transport.
+ * @returns executable, arguments, environment, and resolution source, or undefined when the bundled package entry is missing.
  */
-export function resolveDevtoolsLaunch(options: ResolveDevtoolsOptions = {}): DevtoolsLaunch {
+export function resolveDevtoolsLaunch(options: ResolveDevtoolsOptions = {}): DevtoolsLaunch | undefined {
   const env = options.env ?? process.env
   const exists = options.exists ?? existsSync
 
@@ -207,16 +218,5 @@ export function resolveDevtoolsLaunch(options: ResolveDevtoolsOptions = {}): Dev
   if (fromEnv !== undefined) return fromEnv
 
   const installed = options.resolvePackage !== undefined ? options.resolvePackage() : resolveInstalledEntry(exists)
-  const fromPackage = fromEntry(installed, 'package')
-  if (fromPackage !== undefined) return fromPackage
-
-  // Use the bare `npx` command on every platform: DSH's MCP transport spawns through cross-spawn, which resolves
-  // `npx.cmd` / `npx.exe` from PATH on Windows. Hardcoding `npx.cmd` breaks Node distributions that only ship
-  // `npx.exe` (such as nvm-windows installs), where the same PATH lookup succeeds for `npx`.
-  return {
-    command: 'npx',
-    args: ['-y', '-p', 'siyuan-devtools@latest', 'siyuan-devtools'],
-    env: { SIYUAN_DEVTOOLS_TARGET: 'electron' },
-    source: 'npx',
-  }
+  return fromEntry(installed, 'package')
 }

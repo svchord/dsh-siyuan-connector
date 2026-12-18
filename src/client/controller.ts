@@ -28,6 +28,7 @@ export const SETTINGS_NAMESPACE = SERVER_NAME
 
 /** Committed settings values resolved from the settings namespace. */
 export interface SettingsValues {
+  enabled: boolean
   url: string
   toolLoading: ToolLoading
   devtoolsEnabled: boolean
@@ -58,6 +59,7 @@ export interface DevtoolsTestDraft {
 
 /** Independent state of the SiYuan connection tab. */
 export interface ConnectionState {
+  draftEnabled: boolean
   draftUrl: string
   draftToolLoading: ToolLoading
   tokenInput: string
@@ -106,12 +108,13 @@ function credentialAccepted(result: unknown): boolean {
 
 function decodeSettings(snapshot: ConfigSnapshot): SettingsValues {
   const value = isRecord(snapshot.value) ? snapshot.value : {}
+  const enabled = value.enabled !== false
   const url = typeof value.url === 'string' && value.url.trim() !== '' ? value.url : DEFAULT_URL
   const toolLoading: ToolLoading = value.toolLoading === 'eager' ? 'eager' : 'on-demand'
   const devtoolsEnabled = value.devtoolsEnabled !== false
   const devtoolsToolLoading: ToolLoading = value.devtoolsToolLoading === 'eager' ? 'eager' : 'on-demand'
   const devtoolsEntry = typeof value.devtoolsEntry === 'string' ? value.devtoolsEntry : ''
-  return { url, toolLoading, devtoolsEnabled, devtoolsToolLoading, devtoolsEntry }
+  return { enabled, url, toolLoading, devtoolsEnabled, devtoolsToolLoading, devtoolsEntry }
 }
 
 /**
@@ -121,6 +124,7 @@ function decodeSettings(snapshot: ConfigSnapshot): SettingsValues {
  */
 export function isConnectionDirty(state: SettingsState): boolean {
   const { connection, saved } = state
+  if (connection.draftEnabled !== saved.enabled) return true
   const url = normalizeUrl(connection.draftUrl) ?? connection.draftUrl.trim()
   const savedUrl = normalizeUrl(saved.url) ?? saved.url
   if (url !== savedUrl || connection.draftToolLoading !== saved.toolLoading) return true
@@ -229,6 +233,7 @@ export class SettingsController {
     phase: 'loading',
     writable: false,
     saved: {
+      enabled: true,
       url: DEFAULT_URL,
       toolLoading: 'on-demand',
       devtoolsEnabled: true,
@@ -236,6 +241,7 @@ export class SettingsController {
       devtoolsEntry: '',
     },
     connection: {
+      draftEnabled: true,
       draftUrl: DEFAULT_URL,
       draftToolLoading: 'on-demand',
       tokenInput: '',
@@ -292,6 +298,11 @@ export class SettingsController {
     void this.refreshCredential()
   }
 
+  /** Stage whether the built-in SiYuan MCP server is registered. */
+  setEnabled = (draftEnabled: boolean): void => {
+    this.patchConnection({ draftEnabled, feedback: null })
+  }
+
   /** Stage a new MCP URL. */
   setUrl = (draftUrl: string): void => {
     this.patchConnection({ draftUrl, feedback: null })
@@ -334,6 +345,7 @@ export class SettingsController {
   /** Drop staged connection edits and connection feedback. */
   discardConnection = (): void => {
     this.patchConnection({
+      draftEnabled: this.state.saved.enabled,
       draftUrl: this.state.saved.url,
       draftToolLoading: this.state.saved.toolLoading,
       tokenInput: '',
@@ -440,12 +452,17 @@ export class SettingsController {
       return
     }
     const { url, token } = validated
+    const enabled = this.state.connection.draftEnabled
     const toolLoading = this.state.connection.draftToolLoading
     const removeToken = this.state.connection.removeToken
     const previous: SettingsValues = { ...this.state.saved }
     const ops: SettingsPathOp[] = []
     const rollbackOps: SettingsPathOp[] = []
     const savedUrl = normalizeUrl(previous.url) ?? previous.url
+    if (enabled !== previous.enabled) {
+      ops.push({ op: 'set', path: ['enabled'], value: enabled })
+      rollbackOps.push({ op: 'set', path: ['enabled'], value: previous.enabled })
+    }
     if (url !== savedUrl) {
       ops.push({ op: 'set', path: ['url'], value: url })
       rollbackOps.push({ op: 'set', path: ['url'], value: previous.url })
@@ -480,9 +497,10 @@ export class SettingsController {
 
       if (!this.disposed) {
         this.setState({
-          saved: { ...this.state.saved, url, toolLoading },
+          saved: { ...this.state.saved, enabled, url, toolLoading },
           connection: {
             ...this.state.connection,
+            draftEnabled: enabled,
             draftUrl: url,
             draftToolLoading: toolLoading,
             tokenInput: '',
@@ -625,6 +643,7 @@ export class SettingsController {
     const previousSavedUrl = normalizeUrl(this.state.saved.url) ?? this.state.saved.url
     const previousDraftUrl = normalizeUrl(this.state.connection.draftUrl) ?? this.state.connection.draftUrl.trim()
     const clean = previousDraftUrl === previousSavedUrl
+      && this.state.connection.draftEnabled === this.state.saved.enabled
       && this.state.connection.draftToolLoading === this.state.saved.toolLoading
       && this.state.devtools.draftEnabled === this.state.saved.devtoolsEnabled
       && this.state.devtools.draftToolLoading === this.state.saved.devtoolsToolLoading
@@ -636,6 +655,7 @@ export class SettingsController {
       ...(clean ? {
         connection: {
           ...this.state.connection,
+          draftEnabled: saved.enabled,
           draftUrl: saved.url,
           draftToolLoading: saved.toolLoading,
         },

@@ -18,6 +18,7 @@ import {
   IconWarningTriangleOutlineRegular,
   Input,
   SegmentedControl,
+  Switch,
   Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Translate } from '@deepseek-ai/dsh-client-locale/client'
@@ -114,6 +115,40 @@ function FeedbackNote({ feedback, t }: { feedback: Feedback | null; t: Translate
   )
 }
 
+function ToolLoadingField({
+  id,
+  value,
+  disabled,
+  t,
+  onChange,
+}: {
+  id: string
+  value: ToolLoading
+  disabled: boolean
+  t: Translate
+  onChange: (next: ToolLoading) => void
+}) {
+  const label = t('toolLoading')
+  return (
+    <div className="syd-field">
+      <span className="syd-label">{label}</span>
+      <div className="syd-segment-row">
+        <SegmentedControl<ToolLoading>
+          id={id}
+          value={value}
+          label={label}
+          disabled={disabled}
+          options={[
+            { value: 'on-demand', label: t('onDemand') },
+            { value: 'eager', label: t('eager') },
+          ]}
+          onChange={onChange}
+        />
+      </div>
+    </div>
+  )
+}
+
 /**
  * Render the two-tab SiYuan settings card.
  * @param props - locale reader and injected controller.
@@ -128,9 +163,7 @@ export function SettingsCard({ t, controller }: SettingsCardProps) {
   const tokenId = useId()
   const tokenHintId = useId()
   const loadingId = useId()
-  const loadingHintId = useId()
   const devtoolsLoadingId = useId()
-  const devtoolsLoadingHintId = useId()
   const devtoolsEntryId = useId()
   const devtoolsEntryHintId = useId()
 
@@ -208,26 +241,15 @@ export function SettingsCard({ t, controller }: SettingsCardProps) {
         </div>
 
         <header className="syd-header">
-          <span className="syd-mark" aria-hidden="true"><IconCordisPluginOutlineRegular size={19} /></span>
+          <span className="syd-mark" aria-hidden="true"><IconCordisPluginOutlineRegular size={20} /></span>
           <div className="syd-heading">
-            <div className="syd-title-row">
-              <h3 id={titleId} className="syd-title">
-                {showingDevtools ? t('devtoolsTitle') : t('title')}
-              </h3>
-            </div>
+            <h3 id={titleId} className="syd-title">
+              {showingDevtools ? t('devtoolsTitle') : t('title')}
+            </h3>
             <p className="syd-subtitle">
               {showingDevtools ? t('devtoolsSubtitle') : t('subtitle')}
             </p>
           </div>
-          {!showingDevtools
-            ? (
-              <span className="syd-status">
-                {connection.tokenConfigured
-                  ? <Tag tone="success">{t('tokenConfigured')}</Tag>
-                  : <Tag tone="neutral">{t('tokenNotSet')}</Tag>}
-              </span>
-            )
-            : null}
         </header>
 
         <form
@@ -249,41 +271,26 @@ export function SettingsCard({ t, controller }: SettingsCardProps) {
                 role="tabpanel"
                 aria-labelledby={`${titleId}-tab-devtools`}
               >
-                <div className="syd-field">
-                  <Checkbox
-                    className="syd-checkbox"
+                <div className="syd-toggle-row">
+                  <span className="syd-label">{t('devtoolsEnabled')}</span>
+                  <Switch
                     checked={devtools.draftEnabled}
                     disabled={!devtoolsEditable}
                     label={t('devtoolsEnabled')}
                     onChange={(next) => { controller.setDevtoolsEnabled(next) }}
                   />
-                  <p className="syd-hint">{t('devtoolsHint')}</p>
                 </div>
 
-                <div className="syd-field">
-                  <span className="syd-label">{t('toolLoading')}</span>
-                  <div className="syd-segment-row">
-                    <SegmentedControl<ToolLoading>
-                      id={devtoolsLoadingId}
-                      value={devtools.draftToolLoading}
-                      label={t('toolLoading')}
-                      disabled={!devtoolsEditable}
-                      options={[
-                        { value: 'on-demand', label: t('onDemand') },
-                        { value: 'eager', label: t('eager') },
-                      ]}
-                      onChange={(next) => { controller.setDevtoolsToolLoading(next) }}
-                    />
-                  </div>
-                  <p className="syd-hint syd-segment-hint" id={devtoolsLoadingHintId}>
-                    {devtools.draftToolLoading === 'eager' ? t('eagerHint') : t('onDemandHint')}
-                  </p>
-                </div>
+                <ToolLoadingField
+                  id={devtoolsLoadingId}
+                  value={devtools.draftToolLoading}
+                  disabled={!devtoolsEditable}
+                  t={t}
+                  onChange={(next) => { controller.setDevtoolsToolLoading(next) }}
+                />
 
                 <div className="syd-field">
-                  <div className="syd-label-row">
-                    <label className="syd-label" htmlFor={devtoolsEntryId}>{t('devtoolsEntry')}</label>
-                  </div>
+                  <label className="syd-label" htmlFor={devtoolsEntryId}>{t('devtoolsEntry')}</label>
                   <Input
                     id={devtoolsEntryId}
                     className={`syd-input syd-mono${entryInvalid ? ' syd-invalid' : ''}`}
@@ -343,10 +350,18 @@ export function SettingsCard({ t, controller }: SettingsCardProps) {
                 role="tabpanel"
                 aria-labelledby={`${titleId}-tab-connection`}
               >
+                <div className="syd-toggle-row">
+                  <span className="syd-label">{t('connectionEnabled')}</span>
+                  <Switch
+                    checked={connection.draftEnabled}
+                    disabled={!connectionEditable}
+                    label={t('connectionEnabled')}
+                    onChange={(next) => { controller.setEnabled(next) }}
+                  />
+                </div>
+
                 <div className="syd-field">
-                  <div className="syd-label-row">
-                    <label className="syd-label" htmlFor={urlId}>{t('url')}</label>
-                  </div>
+                  <label className="syd-label" htmlFor={urlId}>{t('url')}</label>
                   <Input
                     id={urlId}
                     className={`syd-input syd-mono${urlInvalid ? ' syd-invalid' : ''}`}
@@ -368,6 +383,7 @@ export function SettingsCard({ t, controller }: SettingsCardProps) {
                 <div className="syd-field">
                   <div className="syd-label-row">
                     <label className="syd-label" htmlFor={tokenId}>{t('token')}</label>
+                    {connection.tokenConfigured ? <Tag tone="success">{t('tokenConfigured')}</Tag> : null}
                   </div>
                   <Input
                     id={tokenId}
@@ -398,25 +414,13 @@ export function SettingsCard({ t, controller }: SettingsCardProps) {
                     : null}
                 </div>
 
-                <div className="syd-field">
-                  <span className="syd-label">{t('toolLoading')}</span>
-                  <div className="syd-segment-row">
-                    <SegmentedControl<ToolLoading>
-                      id={loadingId}
-                      value={connection.draftToolLoading}
-                      label={t('toolLoading')}
-                      disabled={!connectionEditable}
-                      options={[
-                        { value: 'on-demand', label: t('onDemand') },
-                        { value: 'eager', label: t('eager') },
-                      ]}
-                      onChange={(next) => { controller.setToolLoading(next) }}
-                    />
-                  </div>
-                  <p className="syd-hint syd-segment-hint" id={loadingHintId}>
-                    {connection.draftToolLoading === 'eager' ? t('eagerHint') : t('onDemandHint')}
-                  </p>
-                </div>
+                <ToolLoadingField
+                  id={loadingId}
+                  value={connection.draftToolLoading}
+                  disabled={!connectionEditable}
+                  t={t}
+                  onChange={(next) => { controller.setToolLoading(next) }}
+                />
 
                 <FeedbackNote feedback={connectionFeedback} t={t} />
 

@@ -1,9 +1,10 @@
 # SiYuan MCP connector: one host plugin row like the official MCP connectors.
-# The MCP URL and tool loading mode are volatile fields normally edited from the
+# The enabled flag, MCP URL, and tool loading mode are volatile fields normally edited from the
 # plugin's settings page in Plugins. Override them in the profile's
 # cordis.patch.yml only to pin values:
 #   - id: siyuan
 #     config:
+#       enabled: true
 #       url: http://127.0.0.1:6806/mcp
 #       toolLoading: on-demand
 #       devtoolsEnabled: true
