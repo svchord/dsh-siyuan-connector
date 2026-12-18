@@ -2,9 +2,9 @@
  * Resolve how to launch the SiYuan developer tools stdio MCP server. The plugin prefers an explicit entry path,
  * then `SIYUAN_DEVTOOLS_MCP_ENTRY`, and otherwise uses the bundled `siyuan-devtools` package entry.
  */
-import { existsSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { dirname, resolve } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { McpClientHost } from '@deepseek-ai/dsh-mcp-client'
 import { DEVTOOLS_ENTRY_ENV, type TestSuccess } from './shared.ts'
 import { SiYuanError } from './siyuan.ts'
@@ -45,25 +45,76 @@ const DIAGNOSTIC_MAX_LENGTH = 8000
 function fromEntry(entry: string | undefined, source: DevtoolsLaunchSource): DevtoolsLaunch | undefined {
   const trimmed = entry?.trim() ?? ''
   if (trimmed === '') return undefined
+  const env: Record<string, string> = { SIYUAN_DEVTOOLS_TARGET: 'electron' }
+  // DSH's host runs on Electron as Node. When the host executable is used to start
+  // the stdio server, keep that Node mode explicit instead of relying on inheritance.
+  if ((process.versions as Record<string, string | undefined>).electron !== undefined) {
+    env.ELECTRON_RUN_AS_NODE = '1'
+  }
   return {
     command: process.execPath,
     args: [trimmed],
-    env: { SIYUAN_DEVTOOLS_TARGET: 'electron' },
+    env,
     source,
   }
 }
 
-function resolveInstalledEntry(exists: (path: string) => boolean): string | undefined {
+interface PackageEntryResolution {
+  entry: string | undefined
+  problem?: string
+}
+
+function readPackageEntry(packageJsonPath: string, exists: (path: string) => boolean): PackageEntryResolution {
+  let manifest: PackageManifest
   try {
-    const require = createRequire(import.meta.url)
-    const packageJsonPath = require.resolve('siyuan-devtools/package.json')
-    const manifest = require('siyuan-devtools/package.json') as PackageManifest
-    const binField = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin?.['siyuan-devtools']
-    if (binField === undefined || binField.trim() === '') return undefined
-    const entry = resolve(dirname(packageJsonPath), binField)
-    return exists(entry) ? entry : undefined
+    manifest = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as PackageManifest
+  } catch (error) {
+    return { entry: undefined, problem: `read ${packageJsonPath}: ${String(error)}` }
+  }
+  const binField = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin?.['siyuan-devtools']
+  if (binField === undefined || binField.trim() === '') {
+    return { entry: undefined, problem: `${packageJsonPath}: missing siyuan-devtools bin` }
+  }
+  const entry = resolve(dirname(packageJsonPath), binField)
+  if (!exists(entry)) return { entry: undefined, problem: `${entry}: missing` }
+  return { entry }
+}
+
+/**
+ * Candidate package manifests for the bundled dependency. Walk the plugin's own
+ * directory tree instead of asking Node to resolve the package: DSH routes module
+ * resolution for linked plugins, and Node caches pnpm's previous link target across
+ * in-place upgrades, either of which can hide the currently installed version.
+ */
+function bundledPackageJsonCandidates(): string[] {
+  let moduleDir: string
+  try {
+    moduleDir = dirname(fileURLToPath(import.meta.url))
   } catch {
-    return undefined
+    return []
+  }
+  const candidates: string[] = []
+  for (let dir = moduleDir; ; dir = dirname(dir)) {
+    candidates.push(join(dir, 'node_modules', 'siyuan-devtools', 'package.json'))
+    const parent = dirname(dir)
+    if (parent === dir) break
+  }
+  return candidates
+}
+
+function resolveInstalledEntry(exists: (path: string) => boolean): PackageEntryResolution {
+  const problems: string[] = []
+  for (const packageJsonPath of bundledPackageJsonCandidates()) {
+    if (!exists(packageJsonPath)) continue
+    const resolved = readPackageEntry(packageJsonPath, exists)
+    if (resolved.entry !== undefined) return resolved
+    if (resolved.problem !== undefined) problems.push(resolved.problem)
+  }
+  return {
+    entry: undefined,
+    problem: problems.length > 0
+      ? problems.join('; ')
+      : `siyuan-devtools not found under module directories (${bundledPackageJsonCandidates().join(', ')})`,
   }
 }
 
@@ -217,6 +268,8 @@ export function resolveDevtoolsLaunch(options: ResolveDevtoolsOptions = {}): Dev
   const fromEnv = fromEntry(env[DEVTOOLS_ENTRY_ENV], 'env')
   if (fromEnv !== undefined) return fromEnv
 
-  const installed = options.resolvePackage !== undefined ? options.resolvePackage() : resolveInstalledEntry(exists)
-  return fromEntry(installed, 'package')
+  const installed = options.resolvePackage !== undefined
+    ? { entry: options.resolvePackage() }
+    : resolveInstalledEntry(exists)
+  return fromEntry(installed.entry, 'package')
 }

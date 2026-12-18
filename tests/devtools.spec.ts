@@ -46,8 +46,29 @@ describe('developer tools launch resolution', () => {
     assert.equal(launch.source, 'package')
     assert.equal(launch.command, process.execPath)
     assert.equal(launch.args.length, 1)
-    assert.match(launch.args[0], /siyuan-devtools[\\/]dist[\\/]bin[\\/]siyuan-devtools-mcp\.js$/)
+    assert.match(launch.args[0], /node_modules[\\/]siyuan-devtools[\\/]dist[\\/]bin[\\/]siyuan-devtools-mcp\.js$/)
     assert.equal(existsSync(launch.args[0]), true)
+  })
+
+  it('keeps Electron Node mode explicit when launching from an Electron host', () => {
+    const versions = process.versions as Record<string, string | undefined>
+    const previous = versions.electron
+    Object.defineProperty(versions, 'electron', { value: '44.0.0', configurable: true })
+    try {
+      const launch = resolveDevtoolsLaunch({
+        entry: '',
+        env: {},
+        resolvePackage: () => 'C:\\package\\dist\\bin\\siyuan-devtools-mcp.js',
+      })
+      assert.ok(launch)
+      assert.deepEqual(launch.env, {
+        SIYUAN_DEVTOOLS_TARGET: 'electron',
+        ELECTRON_RUN_AS_NODE: '1',
+      })
+    } finally {
+      if (previous === undefined) delete versions.electron
+      else Object.defineProperty(versions, 'electron', { value: previous, configurable: true })
+    }
   })
 
   it('returns undefined instead of falling back to npx when the bundled entry is unavailable', () => {
