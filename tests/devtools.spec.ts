@@ -51,7 +51,7 @@ describe('developer tools launch resolution', () => {
     const fallback = resolveDevtoolsLaunch({ entry: '', env: {}, resolvePackage: () => undefined })
     assert.deepEqual(fallback, {
       command: 'npx',
-      args: ['-y', '-p', 'siyuan-devtools@latest', 'siyuan-devtools-mcp'],
+      args: ['-y', '-p', 'siyuan-devtools@latest', 'siyuan-devtools'],
       env: { SIYUAN_DEVTOOLS_TARGET: 'electron' },
       source: 'npx',
     })

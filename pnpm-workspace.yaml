@@ -43,4 +43,4 @@ minimumReleaseAgeExclude:
   - '@deepseek-ai/dsh-user-approval@0.3.0-rc.3'
   - '@deepseek-ai/dsh-util-crypto@0.3.0-rc.3'
   - '@deepseek-ai/dsh-util-values@0.3.0-rc.3'
-  - siyuan-devtools@0.4.0
+  - siyuan-devtools@0.5.0

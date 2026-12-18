@@ -58,7 +58,7 @@ function resolveInstalledEntry(exists: (path: string) => boolean): string | unde
     const require = createRequire(import.meta.url)
     const packageJsonPath = require.resolve('siyuan-devtools/package.json')
     const manifest = require('siyuan-devtools/package.json') as PackageManifest
-    const binField = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin?.['siyuan-devtools-mcp']
+    const binField = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin?.['siyuan-devtools']
     if (binField === undefined || binField.trim() === '') return undefined
     const entry = resolve(dirname(packageJsonPath), binField)
     return exists(entry) ? entry : undefined
@@ -215,7 +215,7 @@ export function resolveDevtoolsLaunch(options: ResolveDevtoolsOptions = {}): Dev
   // `npx.exe` (such as nvm-windows installs), where the same PATH lookup succeeds for `npx`.
   return {
     command: 'npx',
-    args: ['-y', '-p', 'siyuan-devtools@latest', 'siyuan-devtools-mcp'],
+    args: ['-y', '-p', 'siyuan-devtools@latest', 'siyuan-devtools'],
     env: { SIYUAN_DEVTOOLS_TARGET: 'electron' },
     source: 'npx',
   }
