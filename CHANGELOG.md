@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/svchord/dsh-siyuan-connector/compare/v0.8.0...v0.8.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* update siyuan-devtools to 0.5.1 ([fdc4753](https://github.com/svchord/dsh-siyuan-connector/commit/fdc4753f351c8bf7a30058b131ca9ca64ce15c233ae746812ae6c1361e43fcb4))
+
 ## [0.8.0](https://github.com/svchord/dsh-siyuan-connector/compare/v0.7.0...v0.8.0) (2026-12-18)
 
 
