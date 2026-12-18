@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/svchord/dsh-siyuan-connector/compare/v0.8.1...v0.9.0) (2026-12-18)
+
+
+### Features
+
+* refine SiYuan settings and use bundled devtools ([09a78d8](https://github.com/svchord/dsh-siyuan-connector/commit/09a78d8a6054d4019333dea19297718b32023ba3854ee1ec9b70059caa5297d6))
+
 ## [0.8.1](https://github.com/svchord/dsh-siyuan-connector/compare/v0.8.0...v0.8.1) (2026-12-18)
 
 
