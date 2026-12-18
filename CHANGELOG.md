@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/svchord/dsh-siyuan-connector/compare/v0.9.0...v0.9.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* resolve bundled devtools outside host module router ([a21f8f6](https://github.com/svchord/dsh-siyuan-connector/commit/a21f8f673dcf209c065a9dafca939633c6fdeabc0055a2b2b5298f533897fcf2))
+
 ## [0.9.0](https://github.com/svchord/dsh-siyuan-connector/compare/v0.8.1...v0.9.0) (2026-12-18)
 
 
