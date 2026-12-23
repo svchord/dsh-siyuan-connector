@@ -12,8 +12,8 @@ importers:
         specifier: ~3.20.1
         version: 3.20.1
       siyuan-devtools:
-        specifier: ^0.5.1
-        version: 0.5.1
+        specifier: 0.7.0
+        version: 0.7.0
     devDependencies:
       '@commitlint/cli':
         specifier: ^21.2.4
@@ -1643,8 +1643,8 @@ packages:
   siginfo@2.0.0:
     resolution: {integrity: sha512-ybx0WO1/8bSBLEWXZvEd7gMW3Sn3JFlW3TvX1nREbDLRNQNaeNN8WK0meBwPdAaOI7TtRRRJn/Es1zhrrCHu7g==}
 
-  siyuan-devtools@0.5.1:
-    resolution: {integrity: sha512-JAx16zCzF9Yql1oIYPGxpglsWGNZwS8P2svXq0KOIL3TKH1rXx75X09JG1HbXJ3YPcKMI8tbMQMGIkl4As9Xgw==}
+  siyuan-devtools@0.7.0:
+    resolution: {integrity: sha512-sVFd/vXtWsC2bcE9sPcdgukiufLCYee2QYy1Q/qc3eI3yKD5tbH2rKum58mFHEVwDfAJcQQhr4q6HS9ipKOFyg==}
     engines: {node: '>=22.18.0'}
     hasBin: true
 
@@ -3316,7 +3316,7 @@ snapshots:
 
   siginfo@2.0.0: {}
 
-  siyuan-devtools@0.5.1:
+  siyuan-devtools@0.7.0:
     dependencies:
       '@modelcontextprotocol/sdk': 1.32.2(zod@4.6.7)
       playwright-core: 1.66.0
