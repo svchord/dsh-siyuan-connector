@@ -17,7 +17,7 @@ Connect [SiYuan](https://github.com/siyuan-note/siyuan)'s built-in streamable HT
 
 ## Install
 
-Requires DeepSeek Harness `^0.3.0-rc.3` and a running SiYuan instance with its built-in MCP server reachable (default `http://127.0.0.1:6806/mcp`).
+Requires DeepSeek Harness `^0.4.0-rc.1` and a running SiYuan instance with its built-in MCP server reachable (default `http://127.0.0.1:6806/mcp`).
 
 Install from npm (recommended):
 
@@ -138,4 +138,4 @@ pnpm typecheck    # tsc -p tsconfig.json && tsc -p tsconfig.client.json
 
 ## Credits
 
-Derived from [siyuan-note/siyuan-dsh-plugin](https://github.com/siyuan-note/siyuan-dsh-plugin) v0.3.0 (upstream commit c59488f), ported to DeepSeek Harness `0.3.0-rc.3`. See [CHANGELOG.md](CHANGELOG.md) for the version history.
+Derived from [siyuan-note/siyuan-dsh-plugin](https://github.com/siyuan-note/siyuan-dsh-plugin) v0.3.0 (upstream commit c59488f), ported to DeepSeek Harness `0.4.0-rc.1`. See [CHANGELOG.md](CHANGELOG.md) for the version history.

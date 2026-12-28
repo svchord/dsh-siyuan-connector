@@ -17,7 +17,7 @@ kind: "package-bundle"
 
 ## 安装
 
-需要 DeepSeek Harness `^0.3.0-rc.3`，以及运行中的思源实例（默认 MCP 地址为 `http://127.0.0.1:6806/mcp`）。
+需要 DeepSeek Harness `^0.4.0-rc.1`，以及运行中的思源实例（默认 MCP 地址为 `http://127.0.0.1:6806/mcp`）。
 
 推荐从 npm 安装：
 
@@ -138,4 +138,4 @@ pnpm typecheck    # tsc -p tsconfig.json && tsc -p tsconfig.client.json
 
 ## 致谢
 
-本插件源自 [siyuan-note/siyuan-dsh-plugin](https://github.com/siyuan-note/siyuan-dsh-plugin) v0.3.0（上游 commit c59488f），已移植到 DeepSeek Harness `0.3.0-rc.3`。版本记录见 [CHANGELOG.md](CHANGELOG.md)。
+本插件源自 [siyuan-note/siyuan-dsh-plugin](https://github.com/siyuan-note/siyuan-dsh-plugin) v0.3.0（上游 commit c59488f），已移植到 DeepSeek Harness `0.4.0-rc.1`。版本记录见 [CHANGELOG.md](CHANGELOG.md)。
