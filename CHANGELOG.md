@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/svchord/dsh-siyuan-connector/compare/v0.9.1...v0.10.0) (2026-12-28)
+
+
+### Features
+
+* support DSH 0.4.0-rc.1 ([5562dc8](https://github.com/svchord/dsh-siyuan-connector/commit/5562dc86a0279fc878d4cf038a3ec0887d919f3d6cacc72b76bef04cc4e2f389))
+
 ## [0.9.1](https://github.com/svchord/dsh-siyuan-connector/compare/v0.9.0...v0.9.1) (2026-12-18)
 
 
